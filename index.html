@@ -1,0 +1,2569 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+<meta name="theme-color" content="#090d16" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-title" content="Poker GTO" />
+<link rel="manifest" href="manifest.json" />
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png" />
+<link rel="apple-touch-icon" href="icon-192.png" />
+<title>GTO Hold'em Trainer — Fold Edition</title>
+<style>
+  :root {
+    --bg-dark: #090d16;
+    --panel-bg: #111827;
+    --panel-border: #1f2937;
+    --felt-inner: #0f5132;
+    --felt-outer: #062c1b;
+    --rail-gold: #f59e0b;
+    --text-main: #f9fafb;
+    --text-muted: #9ca3af;
+    --spade: #1e293b;
+    --heart: #dc2626;
+    --diamond: #2563eb;
+    --club: #16a34a;
+    --opt-green: #10b981;
+    --mix-amber: #f59e0b;
+    --err-orange: #f97316;
+    --blunder-red: #ef4444;
+    --fold-slate: #475569;
+  }
+
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+
+  html, body {
+    width: 100vw;
+    height: 100dvh;
+    overflow: hidden;
+    background: var(--bg-dark);
+    color: var(--text-main);
+  }
+
+  /* Main Foldable Zero-Scroll Shell */
+  .app-shell {
+    display: grid;
+    width: 100vw;
+    height: 100dvh;
+    overflow: hidden;
+    gap: 6px;
+    padding: max(6px, env(safe-area-inset-top)) max(6px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(6px, env(safe-area-inset-left));
+  }
+
+  /* Portrait / Squareish Foldable Mode */
+  @media (orientation: portrait), (max-aspect-ratio: 11/10) {
+    .app-shell {
+      grid-template-rows: 40px 1fr auto auto;
+      grid-template-columns: 1fr;
+    }
+    .coach-panel {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      min-height: 116px;
+      max-height: 29dvh;
+    }
+  }
+
+  /* Landscape Foldable Mode */
+  @media (orientation: landscape) and (min-aspect-ratio: 11/10) {
+    .app-shell {
+      grid-template-rows: 40px 1fr auto;
+      grid-template-columns: 1fr 290px;
+    }
+    .top-bar {
+      grid-column: 1 / -1;
+    }
+    .table-area {
+      grid-column: 1 / 2;
+      grid-row: 2 / 3;
+    }
+    .coach-panel {
+      grid-column: 2 / 3;
+      grid-row: 2 / 4;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      min-height: 0;
+    }
+    .coach-card {
+      flex: 1;
+      min-height: 0;
+    }
+    .action-dock {
+      grid-column: 1 / 2;
+      grid-row: 3 / 4;
+    }
+  }
+
+  /* Top Bar */
+  .top-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    background: var(--panel-bg);
+    border: 1px solid var(--panel-border);
+    border-radius: 8px;
+    padding: 0 8px;
+    font-size: 12px;
+    min-width: 0;
+  }
+  .top-title {
+    font-weight: 800;
+    color: var(--rail-gold);
+    letter-spacing: 0.4px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+  }
+  .mode-select {
+    background: #1e293b;
+    color: var(--text-main);
+    border: 1px solid #334155;
+    border-radius: 6px;
+    padding: 3px 6px;
+    font-size: 11px;
+    font-weight: 600;
+    outline: none;
+    cursor: pointer;
+  }
+  .top-right {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+  }
+  .stats-pill {
+    background: #1e293b;
+    padding: 3px 7px;
+    border-radius: 6px;
+    font-size: 11px;
+    color: #cbd5e1;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .stats-pill b {
+    color: var(--opt-green);
+  }
+  .icon-btn {
+    background: #1e293b;
+    color: #e2e8f0;
+    border: 1px solid #334155;
+    border-radius: 6px;
+    padding: 4px 8px;
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .icon-btn:active { transform: scale(0.96); }
+  .icon-btn.active {
+    background: rgba(245, 158, 11, 0.2);
+    border-color: var(--rail-gold);
+    color: var(--rail-gold);
+  }
+  .deal-btn-top {
+    background: var(--rail-gold);
+    color: #000;
+    font-weight: 800;
+    border: none;
+    border-radius: 6px;
+    padding: 5px 9px;
+    font-size: 11px;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .deal-btn-top:active { transform: scale(0.96); }
+
+  /* Poker Felt Table */
+  .table-area {
+    position: relative;
+    background: radial-gradient(circle at center, var(--felt-inner) 0%, var(--felt-outer) 85%);
+    border: 4px solid #3f2e1e;
+    box-shadow: inset 0 0 24px rgba(0,0,0,0.75), 0 0 0 1px rgba(245,158,11,0.28);
+    border-radius: 22px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 8px 10px;
+    overflow: hidden;
+    min-height: 0;
+  }
+  .table-area::before {
+    content: "";
+    position: absolute;
+    inset: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 16px;
+    pointer-events: none;
+  }
+
+  /* Villain & Hero Zones */
+  .seat-row {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+  }
+  .player-badge {
+    background: rgba(15, 23, 42, 0.92);
+    border: 1px solid #334155;
+    border-radius: 10px;
+    padding: 5px 9px;
+    min-width: 132px;
+    max-width: 190px;
+    font-size: 11px;
+    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35);
+    transition: border-color 0.2s, box-shadow 0.2s;
+  }
+  .player-badge.active-turn {
+    border-color: var(--rail-gold);
+    box-shadow: 0 0 12px rgba(245, 158, 11, 0.48);
+  }
+  .badge-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 6px;
+    font-weight: 700;
+    margin-bottom: 2px;
+  }
+  .pos-chip {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--rail-gold);
+    color: #090d16;
+    font-weight: 800;
+    font-size: 10px;
+    padding: 1px 5px;
+    border-radius: 4px;
+    margin-right: 4px;
+  }
+  .pos-chip.vill {
+    background: #334155;
+    color: #f8fafc;
+  }
+  .stack-val {
+    color: #fcd34d;
+    font-variant-numeric: tabular-nums;
+  }
+  .badge-sub {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 6px;
+    font-size: 10px;
+    color: var(--text-muted);
+  }
+  .action-tag {
+    font-weight: 700;
+    font-size: 10px;
+    padding: 1px 5px;
+    border-radius: 4px;
+    background: rgba(51, 65, 85, 0.8);
+    color: #e2e8f0;
+    white-space: nowrap;
+  }
+  .action-tag.bet { background: rgba(245, 158, 11, 0.22); color: #fcd34d; }
+  .action-tag.call { background: rgba(16, 185, 129, 0.22); color: #6ee7b7; }
+  .action-tag.fold { background: rgba(239, 68, 68, 0.22); color: #fca5a5; }
+
+  /* Cards (4-Color Deck) */
+  .cards-row {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .card {
+    position: relative;
+    width: 44px;
+    height: 62px;
+    border-radius: 7px;
+    background: #f8fafc;
+    border: 1.5px solid #cbd5e1;
+    box-shadow: 0 3px 8px rgba(0,0,0,0.45);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    font-weight: 800;
+    line-height: 1;
+    transition: transform 0.18s ease, opacity 0.18s ease;
+  }
+  .card.card-sm {
+    width: 36px;
+    height: 50px;
+    border-radius: 6px;
+  }
+  .card.card-hero {
+    width: 50px;
+    height: 70px;
+    border-width: 2px;
+    border-color: #e2e8f0;
+  }
+  .card .rank {
+    font-size: 18px;
+    letter-spacing: -0.5px;
+  }
+  .card .suit {
+    font-size: 17px;
+    margin-top: 1px;
+  }
+  .card.card-sm .rank { font-size: 14px; }
+  .card.card-sm .suit { font-size: 14px; }
+  .card.card-hero .rank { font-size: 21px; }
+  .card.card-hero .suit { font-size: 20px; }
+
+  .card.suit-s { color: var(--spade); }
+  .card.suit-h { color: var(--heart); }
+  .card.suit-d { color: var(--diamond); }
+  .card.suit-c { color: var(--club); }
+
+  .card.card-back {
+    background: repeating-linear-gradient(
+      135deg,
+      #1e3a8a,
+      #1e3a8a 4px,
+      #172554 4px,
+      #172554 8px
+    );
+    border-color: #60a5fa;
+  }
+  .card.card-back::after {
+    content: "♠";
+    color: rgba(245, 158, 11, 0.55);
+    font-size: 16px;
+  }
+  .card.card-empty {
+    background: rgba(0, 0, 0, 0.22);
+    border: 1.5px dashed rgba(255, 255, 255, 0.16);
+    box-shadow: none;
+  }
+  .card.deal-in {
+    animation: cardPop 0.2s ease-out;
+  }
+  @keyframes cardPop {
+    from { transform: translateY(-6px) scale(0.92); opacity: 0.4; }
+    to { transform: translateY(0) scale(1); opacity: 1; }
+  }
+
+  /* Board Center */
+  .board-center {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    margin: auto 0;
+  }
+  .pot-bar {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+  .pot-pill {
+    background: rgba(9, 13, 22, 0.86);
+    border: 1px solid rgba(245, 158, 11, 0.55);
+    color: #fde68a;
+    border-radius: 999px;
+    padding: 3px 10px;
+    font-size: 12px;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+  }
+  .meta-pill {
+    background: rgba(15, 23, 42, 0.8);
+    border: 1px solid rgba(148, 163, 184, 0.28);
+    color: #cbd5e1;
+    border-radius: 999px;
+    padding: 2px 8px;
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+  }
+  .board-cards {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+  }
+  .result-banner {
+    min-height: 20px;
+    padding: 2px 10px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 700;
+    text-align: center;
+    color: #e2e8f0;
+    background: rgba(9, 13, 22, 0.6);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+  }
+  .result-banner.win {
+    background: rgba(16, 185, 129, 0.24);
+    border-color: rgba(16, 185, 129, 0.6);
+    color: #a7f3d0;
+  }
+  .result-banner.lose {
+    background: rgba(239, 68, 68, 0.22);
+    border-color: rgba(239, 68, 68, 0.55);
+    color: #fecaca;
+  }
+  .result-banner.split {
+    background: rgba(245, 158, 11, 0.22);
+    border-color: rgba(245, 158, 11, 0.55);
+    color: #fde68a;
+  }
+
+  /* Coach Panel Cards */
+  .coach-card {
+    background: var(--panel-bg);
+    border: 1px solid var(--panel-border);
+    border-radius: 10px;
+    padding: 7px 9px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    overflow: hidden;
+    min-width: 0;
+  }
+  .coach-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    font-size: 10px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: var(--text-muted);
+  }
+  .grade-badge {
+    font-size: 10px;
+    font-weight: 800;
+    padding: 2px 6px;
+    border-radius: 5px;
+    text-transform: uppercase;
+    letter-spacing: 0.3px;
+  }
+  .grade-badge.optimal { background: rgba(16, 185, 129, 0.2); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.45); }
+  .grade-badge.mixed { background: rgba(245, 158, 11, 0.2); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.45); }
+  .grade-badge.inaccuracy { background: rgba(249, 115, 22, 0.2); color: #fb923c; border: 1px solid rgba(249, 115, 22, 0.45); }
+  .grade-badge.blunder { background: rgba(239, 68, 68, 0.22); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.5); }
+  .grade-badge.neutral { background: #1e293b; color: #94a3b8; border: 1px solid #334155; }
+
+  .freq-bar {
+    width: 100%;
+    height: 11px;
+    border-radius: 6px;
+    background: #1e293b;
+    overflow: hidden;
+    display: flex;
+  }
+  .freq-seg {
+    height: 100%;
+    transition: width 0.25s ease;
+  }
+  .seg-fold { background: #64748b; }
+  .seg-check, .seg-call { background: #10b981; }
+  .seg-bet33, .seg-open { background: #f59e0b; }
+  .seg-bet66, .seg-raise { background: #f97316; }
+  .seg-bet100, .seg-jam { background: #ef4444; }
+
+  .freq-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 8px;
+    font-size: 10px;
+    color: #e2e8f0;
+    font-variant-numeric: tabular-nums;
+  }
+  .freq-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+  }
+  .freq-item.chosen {
+    color: #fde68a;
+    font-weight: 800;
+    text-decoration: underline;
+  }
+  .dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    display: inline-block;
+  }
+  .coach-reason {
+    font-size: 11px;
+    line-height: 1.32;
+    color: #cbd5e1;
+    overflow: hidden;
+    display: -webkit-box;
+    -webkit-line-clamp: 4;
+    -webkit-box-orient: vertical;
+  }
+
+  /* Telemetry Card */
+  .eq-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+  }
+  .eq-val {
+    font-weight: 800;
+    font-size: 13px;
+    color: #34d399;
+  }
+  .eq-meter {
+    position: relative;
+    width: 100%;
+    height: 9px;
+    border-radius: 5px;
+    background: #1e293b;
+    overflow: visible;
+  }
+  .eq-fill {
+    height: 100%;
+    border-radius: 5px;
+    background: linear-gradient(90deg, #ef4444, #f59e0b 45%, #10b981 80%);
+    transition: width 0.25s ease;
+  }
+  .eq-marker {
+    position: absolute;
+    top: -3px;
+    width: 2px;
+    height: 15px;
+    background: #f8fafc;
+    box-shadow: 0 0 4px #000;
+    display: none;
+  }
+  .kv-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px;
+    font-size: 10px;
+  }
+  .kv-box {
+    background: #0f172a;
+    border: 1px solid #1e293b;
+    border-radius: 6px;
+    padding: 3px 6px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 4px;
+  }
+  .kv-box span:first-child { color: var(--text-muted); }
+  .kv-box span:last-child { color: #f8fafc; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .history-strip {
+    font-size: 10px;
+    color: #94a3b8;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    border-top: 1px solid #1e293b;
+    padding-top: 4px;
+    margin-top: auto;
+  }
+
+  /* Action Dock */
+  .action-dock {
+    display: flex;
+    align-items: stretch;
+    gap: 6px;
+    background: var(--panel-bg);
+    border: 1px solid var(--panel-border);
+    border-radius: 10px;
+    padding: 6px;
+    min-height: 56px;
+  }
+  .action-btn {
+    flex: 1;
+    min-height: 44px;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 1px;
+    cursor: pointer;
+    font-weight: 800;
+    color: #fff;
+    transition: transform 0.1s ease, filter 0.15s ease;
+  }
+  .action-btn:active { transform: scale(0.96); }
+  .action-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+  .action-btn .act-label { font-size: 13px; line-height: 1.1; }
+  .action-btn .act-sub { font-size: 10px; font-weight: 600; opacity: 0.88; font-variant-numeric: tabular-nums; }
+
+  .btn-fold { background: #334155; border-color: #475569; }
+  .btn-check, .btn-call { background: #059669; border-color: #10b981; }
+  .btn-bet33, .btn-open { background: #d97706; border-color: #f59e0b; color: #090d16; }
+  .btn-bet66, .btn-raise { background: #ea580c; border-color: #fb923c; }
+  .btn-bet100, .btn-jam { background: #dc2626; border-color: #f87171; }
+  .btn-next { background: var(--rail-gold); border-color: #fde68a; color: #090d16; font-size: 14px; }
+
+  /* 13x13 GTO Range Matrix Modal */
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(3, 7, 18, 0.82);
+    z-index: 50;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 10px;
+  }
+  .modal-backdrop.open { display: flex; }
+  .range-modal {
+    width: min(96vw, 440px);
+    max-height: 92dvh;
+    background: var(--panel-bg);
+    border: 1px solid #334155;
+    border-radius: 14px;
+    padding: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.7);
+  }
+  .modal-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .modal-title {
+    font-size: 13px;
+    font-weight: 800;
+    color: var(--rail-gold);
+  }
+  .range-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .range-tab {
+    background: #1e293b;
+    color: #cbd5e1;
+    border: 1px solid #334155;
+    border-radius: 6px;
+    padding: 3px 7px;
+    font-size: 10px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .range-tab.active {
+    background: var(--rail-gold);
+    color: #090d16;
+    border-color: var(--rail-gold);
+  }
+  .range-grid {
+    display: grid;
+    grid-template-columns: repeat(13, 1fr);
+    gap: 2px;
+    aspect-ratio: 1 / 1;
+    width: 100%;
+  }
+  .rg-cell {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: clamp(7px, 2vw, 10px);
+    font-weight: 800;
+    border-radius: 3px;
+    color: #f8fafc;
+    text-shadow: 0 1px 2px rgba(0,0,0,0.85);
+    border: 1px solid rgba(255,255,255,0.06);
+  }
+  .rg-cell.rg-hero {
+    outline: 2px solid #fde047;
+    outline-offset: -1px;
+    z-index: 2;
+    transform: scale(1.06);
+  }
+  .range-foot {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 10px;
+    color: var(--text-muted);
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  /* Compact phones / narrow cover screens */
+  @media (max-width: 380px) {
+    .top-title span.hide-xs { display: none; }
+    .card { width: 38px; height: 54px; }
+    .card.card-hero { width: 44px; height: 62px; }
+    .card .rank { font-size: 15px; }
+    .card .suit { font-size: 14px; }
+    .player-badge { min-width: 112px; padding: 4px 7px; }
+    .action-btn .act-label { font-size: 12px; }
+  }
+</style>
+</head>
+<body>
+<div class="app-shell">
+  <!-- Top Bar -->
+  <header class="top-bar">
+    <div class="top-title">
+      <span>♠ GTO</span><span class="hide-xs">HOLD'EM</span>
+      <select id="modeSelect" class="mode-select" aria-label="Training Mode">
+        <option value="full">Full Hand</option>
+        <option value="preflop">Preflop</option>
+        <option value="flop">Flop C-Bet</option>
+        <option value="river">River Catch</option>
+      </select>
+    </div>
+    <div class="top-right">
+      <div id="statsPill" class="stats-pill" title="Session GTO Accuracy & EV Loss">Acc: <b>--</b> · #0</div>
+      <button id="hintBtn" class="icon-btn" title="Toggle GTO Strategy Hint">Hint</button>
+      <button id="rangeBtn" class="icon-btn" title="13×13 Preflop GTO Range Chart">Grid</button>
+      <button id="newHandBtn" class="deal-btn-top">Deal</button>
+    </div>
+  </header>
+
+  <!-- Poker Felt Table -->
+  <main class="table-area">
+    <!-- Villain Seat -->
+    <div class="seat-row">
+      <div id="villainBadge" class="player-badge">
+        <div class="badge-top">
+          <span><span id="villainPos" class="pos-chip vill">BB</span>Villain</span>
+          <span id="villainStack" class="stack-val">100.0 BB</span>
+        </div>
+        <div class="badge-sub">
+          <span id="villainInfo">GTO Bot · 100bb</span>
+          <span id="villainAction" class="action-tag">Waiting</span>
+        </div>
+      </div>
+      <div id="villainCards" class="cards-row"></div>
+    </div>
+
+    <!-- Community Board & Pot -->
+    <div class="board-center">
+      <div class="pot-bar">
+        <span id="streetPill" class="meta-pill">PREFLOP</span>
+        <span id="potPill" class="pot-pill">POT: 1.5 BB</span>
+        <span id="sprPill" class="meta-pill">SPR 65.7</span>
+      </div>
+      <div id="boardCards" class="board-cards"></div>
+      <div id="resultBanner" class="result-banner">6-Max 100bb · Select your GTO action</div>
+    </div>
+
+    <!-- Hero Seat -->
+    <div class="seat-row">
+      <div id="heroCards" class="cards-row"></div>
+      <div id="heroBadge" class="player-badge active-turn">
+        <div class="badge-top">
+          <span><span id="heroPos" class="pos-chip">BTN</span>Hero</span>
+          <span id="heroStack" class="stack-val">100.0 BB</span>
+        </div>
+        <div class="badge-sub">
+          <span id="heroHandName">High Card</span>
+          <span id="heroAction" class="action-tag">Your Turn</span>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- GTO Coach & Telemetry Panel -->
+  <section class="coach-panel">
+    <!-- Card 1: GTO Coach Feedback -->
+    <div class="coach-card">
+      <div class="coach-header">
+        <span id="coachSpotLabel">GTO Coach</span>
+        <span id="gradeBadge" class="grade-badge neutral">Awaiting Action</span>
+      </div>
+      <div id="freqBar" class="freq-bar"></div>
+      <div id="freqLegend" class="freq-legend"></div>
+      <div id="coachReason" class="coach-reason">Make a decision to see the GTO mixed strategy, EV loss, and solver rationale.</div>
+    </div>
+
+    <!-- Card 2: Equity / Pot Odds / Session -->
+    <div class="coach-card">
+      <div class="coach-header">
+        <span id="textureLabel">Range &amp; Math</span>
+        <span id="evLossPill" style="color:#94a3b8;font-variant-numeric:tabular-nums;">EV: 0.00 bb</span>
+      </div>
+      <div class="eq-row">
+        <span id="drawLabel" style="color:#cbd5e1;font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Equity vs Range</span>
+        <span id="eqVal" class="eq-val">--%</span>
+      </div>
+      <div class="eq-meter">
+        <div id="eqFill" class="eq-fill" style="width:0%"></div>
+        <div id="eqMarker" class="eq-marker" title="Required Pot Odds Equity"></div>
+      </div>
+      <div class="kv-grid">
+        <div class="kv-box"><span>Pot Odds</span><span id="potOddsVal">--</span></div>
+        <div class="kv-box"><span>MDF</span><span id="mdfVal">--</span></div>
+      </div>
+      <div id="historyStrip" class="history-strip">Hand #1 · 6-Max 100bb Cash</div>
+    </div>
+  </section>
+
+  <!-- Action Dock -->
+  <footer id="actionDock" class="action-dock"></footer>
+</div>
+
+<!-- 13x13 GTO Preflop Range Matrix Modal -->
+<div id="rangeModalBackdrop" class="modal-backdrop" role="dialog" aria-modal="true" aria-label="Preflop GTO Range Chart">
+  <div class="range-modal">
+    <div class="modal-top">
+      <div id="rangeModalTitle" class="modal-title">GTO Preflop Matrix (100bb 6-Max)</div>
+      <button id="closeRangeBtn" class="icon-btn">Close</button>
+    </div>
+    <div id="rangeTabs" class="range-tabs"></div>
+    <div id="rangeGrid" class="range-grid"></div>
+    <div class="range-foot">
+      <div class="freq-legend">
+        <span class="freq-item"><i class="dot seg-bet33"></i>Open / 3-Bet</span>
+        <span class="freq-item"><i class="dot seg-call"></i>Call</span>
+        <span class="freq-item"><i class="dot seg-fold"></i>Fold</span>
+      </div>
+      <span id="rangeSummary" style="color:#fde68a;font-weight:700;"></span>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  // ============================================================================
+  // 1. CARDS & EXACT 7-CARD HAND EVALUATOR
+  // ============================================================================
+  const RANKS = ['2','3','4','5','6','7','8','9','T','J','Q','K','A'];
+  const RANK_NAMES = ['Deuce','Three','Four','Five','Six','Seven','Eight','Nine','Ten','Jack','Queen','King','Ace'];
+  const RANK_PLURALS = ['Deuces','Threes','Fours','Fives','Sixes','Sevens','Eights','Nines','Tens','Jacks','Queens','Kings','Aces'];
+  const SUITS = ['s','h','d','c'];
+  const SUIT_SYM = { s: '♠', h: '♥', d: '♦', c: '♣' };
+  const CAT_NAMES = ['High Card','One Pair','Two Pair','Three of a Kind','Straight','Flush','Full House','Four of a Kind','Straight Flush'];
+
+  const cardRank = c => c >> 2;
+  const cardSuit = c => c & 3;
+  const makeCard = (r, s) => (r << 2) | s;
+  const cardStr = c => RANKS[cardRank(c)] + SUITS[cardSuit(c)];
+
+  function createDeck() {
+    const d = new Array(52);
+    for (let i = 0; i < 52; i++) d[i] = i;
+    return d;
+  }
+
+  function shuffle(arr) {
+    for (let i = arr.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const tmp = arr[i];
+      arr[i] = arr[j];
+      arr[j] = tmp;
+    }
+    return arr;
+  }
+
+  function findStraightHigh(mask) {
+    // Check A-K-Q-J-T (0x1F00) down to 6-5-4-3-2 (0x001F)
+    for (let hi = 12; hi >= 4; hi--) {
+      const pat = 0x1F << (hi - 4);
+      if ((mask & pat) === pat) return hi;
+    }
+    // Wheel A-2-3-4-5: bits 12,3,2,1,0 = 0x100F
+    if ((mask & 0x100F) === 0x100F) return 3; // 5-high straight
+    return -1;
+  }
+
+  function popcount13(m) {
+    let c = 0;
+    while (m) { m &= m - 1; c++; }
+    return c;
+  }
+
+  function topNFromMask(mask, n) {
+    const out = [];
+    for (let r = 12; r >= 0 && out.length < n; r--) {
+      if (mask & (1 << r)) out.push(r);
+    }
+    return out;
+  }
+
+  function evaluateBest(cards) {
+    const rc = new Int8Array(13);
+    const sm = [0, 0, 0, 0];
+    let rm = 0;
+    for (let i = 0; i < cards.length; i++) {
+      const c = cards[i];
+      const r = c >> 2;
+      const s = c & 3;
+      rc[r]++;
+      const bit = 1 << r;
+      sm[s] |= bit;
+      rm |= bit;
+    }
+
+    // Flush & Straight Flush check
+    let flushSuit = -1;
+    for (let s = 0; s < 4; s++) {
+      if (popcount13(sm[s]) >= 5) {
+        flushSuit = s;
+        break;
+      }
+    }
+    if (flushSuit !== -1) {
+      const sfHi = findStraightHigh(sm[flushSuit]);
+      if (sfHi !== -1) {
+        const score = (8 << 20) | (sfHi << 16);
+        const name = sfHi === 12 ? 'Royal Flush' : `Straight Flush (${RANKS[sfHi]}-High)`;
+        return { cat: 8, score, name, primary: sfHi };
+      }
+    }
+
+    // Rank multiplicity buckets
+    let quad = -1;
+    const trips = [];
+    const pairs = [];
+    for (let r = 12; r >= 0; r--) {
+      const cnt = rc[r];
+      if (cnt === 4) quad = r;
+      else if (cnt === 3) trips.push(r);
+      else if (cnt === 2) pairs.push(r);
+    }
+
+    if (quad !== -1) {
+      let kicker = 0;
+      for (let r = 12; r >= 0; r--) if (r !== quad && rc[r] > 0) { kicker = r; break; }
+      const score = (7 << 20) | (quad << 16) | (kicker << 12);
+      return { cat: 7, score, name: `Quads, ${RANK_PLURALS[quad]}`, primary: quad };
+    }
+
+    if (trips.length >= 1 && (trips.length >= 2 || pairs.length >= 1)) {
+      const t = trips[0];
+      let p = -1;
+      for (let r = 12; r >= 0; r--) if (r !== t && rc[r] >= 2) { p = r; break; }
+      const score = (6 << 20) | (t << 16) | (p << 12);
+      return { cat: 6, score, name: `Full House, ${RANK_PLURALS[t]} full of ${RANK_PLURALS[p]}`, primary: t };
+    }
+
+    if (flushSuit !== -1) {
+      const top5 = topNFromMask(sm[flushSuit], 5);
+      const score = (5 << 20) | (top5[0] << 16) | (top5[1] << 12) | (top5[2] << 8) | (top5[3] << 4) | top5[4];
+      return { cat: 5, score, name: `${RANK_NAMES[top5[0]]}-High Flush`, primary: top5[0] };
+    }
+
+    const stHi = findStraightHigh(rm);
+    if (stHi !== -1) {
+      const score = (4 << 20) | (stHi << 16);
+      const name = stHi === 3 ? 'Wheel Straight (5-High)' : `${RANK_NAMES[stHi]}-High Straight`;
+      return { cat: 4, score, name, primary: stHi };
+    }
+
+    if (trips.length >= 1) {
+      const t = trips[0];
+      const ks = [];
+      for (let r = 12; r >= 0 && ks.length < 2; r--) if (r !== t && rc[r] > 0) ks.push(r);
+      const score = (3 << 20) | (t << 16) | ((ks[0] || 0) << 12) | ((ks[1] || 0) << 8);
+      return { cat: 3, score, name: `Trips, ${RANK_PLURALS[t]}`, primary: t };
+    }
+
+    if (pairs.length >= 2) {
+      const p1 = pairs[0], p2 = pairs[1];
+      let kicker = 0;
+      for (let r = 12; r >= 0; r--) if (r !== p1 && r !== p2 && rc[r] > 0) { kicker = r; break; }
+      const score = (2 << 20) | (p1 << 16) | (p2 << 12) | (kicker << 8);
+      return { cat: 2, score, name: `Two Pair, ${RANK_PLURALS[p1]} & ${RANK_PLURALS[p2]}`, primary: p1 };
+    }
+
+    if (pairs.length === 1) {
+      const p = pairs[0];
+      const ks = [];
+      for (let r = 12; r >= 0 && ks.length < 3; r--) if (r !== p && rc[r] > 0) ks.push(r);
+      const score = (1 << 20) | (p << 16) | ((ks[0] || 0) << 12) | ((ks[1] || 0) << 8) | ((ks[2] || 0) << 4);
+      return { cat: 1, score, name: `Pair of ${RANK_PLURALS[p]}`, primary: p };
+    }
+
+    const top5 = topNFromMask(rm, Math.min(5, cards.length));
+    const score = ((top5[0] || 0) << 16) | ((top5[1] || 0) << 12) | ((top5[2] || 0) << 8) | ((top5[3] || 0) << 4) | (top5[4] || 0);
+    return { cat: 0, score, name: `${RANK_NAMES[top5[0] || 0]}-High`, primary: top5[0] || 0 };
+  }
+
+  function handKey(c1, c2) {
+    const r1 = cardRank(c1), r2 = cardRank(c2);
+    const hi = Math.max(r1, r2), lo = Math.min(r1, r2);
+    if (hi === lo) return RANKS[hi] + RANKS[lo];
+    return RANKS[hi] + RANKS[lo] + (cardSuit(c1) === cardSuit(c2) ? 's' : 'o');
+  }
+
+  // ============================================================================
+  // 2. 6-MAX 100BB PREFLOP GTO CHARTS (ALL 169 CANONICAL COMBOS)
+  // ============================================================================
+  // Ranked hand strength + solver playability model calibrated to 100bb 6-Max GTO
+  const POSITIONS = ['UTG', 'HJ', 'CO', 'BTN', 'SB', 'BB'];
+
+  function parseHandKey(key) {
+    const r1 = RANKS.indexOf(key[0]);
+    const r2 = RANKS.indexOf(key[1]);
+    const pair = r1 === r2;
+    const suited = key.length === 3 && key[2] === 's';
+    return { r1, r2, pair, suited, gap: r1 - r2 };
+  }
+
+  // Chen-inspired + solver-calibrated playability score (0..100) for 100bb 6-Max
+  function preflopStrength(key) {
+    const { r1, r2, pair, suited, gap } = parseHandKey(key);
+    if (pair) {
+      // AA=100, KK=97, QQ=94, JJ=90, TT=86, 99=81, 88=76, 77=71, 66=66, 55=61, 44=56, 33=51, 22=47
+      const map = [47,51,56,61,66,71,76,81,86,90,94,97,100];
+      return map[r1];
+    }
+    let s = r1 * 4.4 + r2 * 2.55;
+    if (suited) s += 11.5;
+    if (r1 === 12 && suited) s += 5.5; // Axs nut-flush playability
+    if (r1 === 12 && !suited && r2 >= 8) s += 4.5; // ATo+
+    if (r1 >= 10 && r2 >= 8) s += 4.5; // Broadways
+    if (suited && gap === 1 && r2 >= 3) s += 6.0; // 54s..QJs suited connectors
+    if (suited && gap === 2 && r2 >= 4) s += 3.2; // 64s..KJs one-gappers
+    if (!suited && gap >= 4) s -= 6.5;
+    if (!suited && r1 <= 8) s -= 6.0;
+    return Math.max(5, Math.min(96, s));
+  }
+
+  // Explicit solver overrides for key wheel/blocker combos (A5s-A2s, K9s, Q9s, J9s, T8s, etc.)
+  const RFI_THRESHOLDS = {
+    UTG: { full: 64, mix: 57 }, // ~17-18%
+    HJ:  { full: 58, mix: 51 }, // ~22-24%
+    CO:  { full: 51, mix: 44 }, // ~29-31%
+    BTN: { full: 37, mix: 29 }, // ~45-48%
+    SB:  { full: 41, mix: 33 }  // ~40-43%
+  };
+
+  function getPreflopRFI(pos, key) {
+    const th = RFI_THRESHOLDS[pos] || RFI_THRESHOLDS.BTN;
+    const { r1, r2, pair, suited, gap } = parseHandKey(key);
+    let score = preflopStrength(key);
+    // Solver likes A5s/A4s as UTG/HJ opens, small pairs mixed UTG
+    if (r1 === 12 && suited && (r2 === 3 || r2 === 2)) score += 6;
+    if (pair && r1 <= 3 && pos === 'UTG') score -= 4;
+    if (pos === 'BTN' && suited && r1 >= 9) score += 6; // K2s+, Q4s+, J6s+
+    if (pos === 'BTN' && suited && gap <= 2 && r2 >= 2) score += 5;
+
+    let openPct = 0;
+    if (score >= th.full) openPct = 100;
+    else if (score >= th.mix) {
+      const t = (score - th.mix) / (th.full - th.mix);
+      openPct = Math.round((0.25 + 0.65 * t) * 20) * 5;
+    } else if (score >= th.mix - 4) {
+      openPct = 10;
+    }
+    openPct = Math.max(0, Math.min(100, openPct));
+    return { open: openPct, fold: 100 - openPct };
+  }
+
+  function getPreflopVsOpen(heroPos, villainPos, key) {
+    const { r1, r2, pair, suited, gap } = parseHandKey(key);
+    const s = preflopStrength(key);
+    const villainIdx = POSITIONS.indexOf(villainPos);
+    const tightOpen = villainIdx <= 1; // UTG or HJ
+    const isBB = heroPos === 'BB';
+    const isSB = heroPos === 'SB';
+    const isBTN = heroPos === 'BTN';
+
+    // Value 3-bet core
+    const isPremium = (pair && r1 >= 9) || (r1 === 12 && r2 === 11) || (r1 === 12 && r2 === 10 && suited); // JJ+, AK, AQs
+    const isLinear3B = (pair && r1 >= 7) || (r1 === 12 && r2 >= 9 && suited) || (r1 === 12 && r2 >= 10) || (r1 === 11 && r2 === 10 && suited);
+    const isBlocker3B = suited && ((r1 === 12 && r2 >= 1 && r2 <= 4) || (r1 === 11 && r2 === 8) || (r1 === 10 && r2 === 8) || (r1 === 9 && r2 === 7));
+
+    let raise = 0, call = 0;
+
+    if (isPremium) {
+      raise = 100; call = 0;
+    } else if (isBB) {
+      // BB gets ~3.5:1 pot odds vs 2.5bb open -> wide defend, polarized 3-bet
+      const defendCut = tightOpen ? 46 : (villainPos === 'BTN' || villainPos === 'SB' ? 24 : 35);
+      const mixCut = defendCut - 7;
+      if (isLinear3B && !tightOpen) {
+        raise = 70; call = 30;
+      } else if (isBlocker3B && !tightOpen) {
+        raise = 40; call = 60;
+      } else if (pair && r1 >= 6 && !tightOpen) {
+        raise = 25; call = 75;
+      } else if (s >= defendCut) {
+        call = 100;
+      } else if (s >= mixCut) {
+        call = Math.round(((s - mixCut) / (defendCut - mixCut)) * 14) * 5 + 15;
+        call = Math.min(90, Math.max(15, call));
+      } else if (suited && (r1 === 12 || (gap === 1 && r2 >= 2)) && !tightOpen) {
+        call = 80; raise = 10;
+      }
+    } else if (isSB) {
+      // SB plays mostly 3-bet or fold (3B-or-fold strategy in high-rake 6-max!)
+      const cut3B = tightOpen ? 76 : (villainPos === 'BTN' ? 60 : 68);
+      if (s >= cut3B) {
+        raise = 85; call = 10;
+      } else if (isBlocker3B && !tightOpen) {
+        raise = 55; call = 10;
+      } else if (s >= cut3B - 7) {
+        raise = 35; call = 15;
+      }
+    } else {
+      // IP cold-call / 3-bet (BTN, CO, HJ)
+      const callCut = tightOpen ? 64 : (isBTN ? 48 : 56);
+      const r3Cut = tightOpen ? 82 : (isBTN ? 68 : 74);
+      if (s >= r3Cut) {
+        raise = 75; call = 25;
+      } else if (isBlocker3B && !tightOpen && isBTN) {
+        raise = 45; call = 35;
+      } else if (s >= callCut) {
+        call = 85; raise = 15;
+      } else if (s >= callCut - 6) {
+        call = 40; raise = 10;
+      }
+    }
+
+    const total = raise + call;
+    if (total > 100) {
+      raise = Math.round((raise / total) * 100);
+      call = 100 - raise;
+    }
+    const fold = Math.max(0, 100 - raise - call);
+    return { raise, call, fold };
+  }
+
+  function getPreflopVs3Bet(heroIP, key) {
+    const { r1, r2, pair, suited } = parseHandKey(key);
+    const s = preflopStrength(key);
+    let raise = 0, call = 0;
+
+    if ((pair && r1 >= 10) || (r1 === 12 && r2 === 11)) {
+      // QQ+, AK
+      raise = (pair && r1 >= 11) || (r1 === 12 && r2 === 11 && suited) ? 100 : 75;
+      call = 100 - raise;
+    } else if (r1 === 12 && suited && (r2 === 3 || r2 === 2)) {
+      // A5s, A4s 4-bet bluffs
+      raise = 55; call = 30;
+    } else if (s >= (heroIP ? 66 : 74)) {
+      call = 85; raise = 15;
+    } else if (s >= (heroIP ? 56 : 64)) {
+      call = 65; raise = 0;
+    } else if (suited && r1 >= 9 && r2 >= 7 && heroIP) {
+      call = 50; raise = 10;
+    }
+    const fold = Math.max(0, 100 - raise - call);
+    return { raise, call, fold };
+  }
+
+  function getPreflopVs4Bet(key) {
+    const { r1, r2, pair, suited } = parseHandKey(key);
+    if (pair && r1 >= 11) return { jam: 100, call: 0, fold: 0 }; // KK+
+    if ((pair && r1 === 10) || (r1 === 12 && r2 === 11 && suited)) return { jam: 75, call: 25, fold: 0 }; // QQ, AKs
+    if (r1 === 12 && r2 === 11) return { jam: 55, call: 30, fold: 15 }; // AKo
+    if (pair && r1 >= 8) return { jam: 15, call: 65, fold: 20 }; // TT, JJ
+    if (r1 === 12 && suited && (r2 === 10 || r2 === 3)) return { jam: 30, call: 35, fold: 35 }; // AQs, A5s
+    return { jam: 0, call: 0, fold: 100 };
+  }
+
+  // Build weighted villain combos matching a preflop action (used for Monte Carlo equity!)
+  function buildRangeCombos(deadSet, filterFn) {
+    const combos = [];
+    for (let c1 = 0; c1 < 51; c1++) {
+      if (deadSet.has(c1)) continue;
+      for (let c2 = c1 + 1; c2 < 52; c2++) {
+        if (deadSet.has(c2)) continue;
+        const w = filterFn(handKey(c1, c2), c1, c2);
+        if (w > 0) combos.push({ c1, c2, w });
+      }
+    }
+    return combos;
+  }
+
+  // ============================================================================
+  // 3. BOARD TEXTURE, DRAW DETECTOR & FAST MONTE CARLO EQUITY
+  // ============================================================================
+  function analyzeBoard(board) {
+    if (!board.length) {
+      return { tag: 'Preflop', wet: 0, paired: false, monotone: false, twoTone: false, connected: false, highRank: 0 };
+    }
+    const ranks = board.map(cardRank).sort((a, b) => b - a);
+    const suits = [0, 0, 0, 0];
+    const rc = new Int8Array(13);
+    for (const c of board) { suits[cardSuit(c)]++; rc[cardRank(c)]++; }
+    const maxSuit = Math.max(...suits);
+    const maxRankCnt = Math.max(...rc);
+    const uniqueRanks = [...new Set(ranks)].sort((a, b) => a - b);
+
+    let maxSpanClose = 0;
+    for (let i = 0; i < uniqueRanks.length; i++) {
+      let close = 1;
+      for (let j = i + 1; j < uniqueRanks.length; j++) {
+        if (uniqueRanks[j] - uniqueRanks[i] <= 4) close++;
+      }
+      if (close > maxSpanClose) maxSpanClose = close;
+    }
+
+    const monotone = maxSuit >= 3;
+    const twoTone = maxSuit === 2;
+    const paired = maxRankCnt >= 2;
+    const connected = maxSpanClose >= 3;
+    const highRank = ranks[0];
+
+    let wet = 0;
+    if (monotone) wet += 3;
+    else if (twoTone) wet += 1.5;
+    if (connected) wet += 2;
+    if (paired) wet -= 1.2;
+    if (highRank >= 11 && !connected && !monotone) wet -= 0.8;
+
+    const tags = [];
+    if (highRank === 12) tags.push('A-High');
+    else if (highRank === 11) tags.push('K-High');
+    else if (highRank >= 9) tags.push('Broadway');
+    else tags.push('Low');
+    if (paired) tags.push('Paired');
+    if (monotone) tags.push('Monotone');
+    else if (twoTone) tags.push('Two-Tone');
+    else tags.push('Rainbow');
+    if (connected) tags.push('Connected');
+
+    return { tag: tags.slice(0, 3).join(' · '), wet, paired, monotone, twoTone, connected, highRank, flushPossible: maxSuit >= 3 };
+  }
+
+  function analyzeHeroPostflop(hero, board) {
+    const all = [...hero, ...board];
+    const ev = evaluateBest(all);
+    const boardRanks = board.map(cardRank).sort((a, b) => b - a);
+    const topBoard = boardRanks[0] ?? 0;
+    const secondBoard = boardRanks[1] ?? 0;
+    const h0 = cardRank(hero[0]), h1 = cardRank(hero[1]);
+    const heroMax = Math.max(h0, h1), heroMin = Math.min(h0, h1);
+    const pocketPair = h0 === h1;
+
+    // Flush draw & nut blocker
+    const suitCounts = [0, 0, 0, 0];
+    const boardSuits = [0, 0, 0, 0];
+    for (const c of all) suitCounts[cardSuit(c)]++;
+    for (const c of board) boardSuits[cardSuit(c)]++;
+
+    let flushDraw = false, nutFlushDraw = false, bdfd = false, nutFlushBlocker = false;
+    for (let s = 0; s < 4; s++) {
+      const heroHasSuit = (cardSuit(hero[0]) === s ? 1 : 0) + (cardSuit(hero[1]) === s ? 1 : 0);
+      if (board.length < 5 && suitCounts[s] === 4 && heroHasSuit >= 1) {
+        flushDraw = true;
+        if ((cardSuit(hero[0]) === s && h0 === 12) || (cardSuit(hero[1]) === s && h1 === 12)) nutFlushDraw = true;
+      }
+      if (board.length === 3 && suitCounts[s] === 3 && heroHasSuit >= 1 && boardSuits[s] >= 1) {
+        bdfd = true;
+      }
+      if (boardSuits[s] >= 3 && ((cardSuit(hero[0]) === s && h0 === 12) || (cardSuit(hero[1]) === s && h1 === 12))) {
+        nutFlushBlocker = true;
+      }
+    }
+
+    // Straight draw (OESD / Gutshot) on Flop or Turn
+    let straightOuts = 0;
+    if (board.length < 5 && ev.cat < 4) {
+      let rm = 0;
+      for (const c of all) rm |= (1 << cardRank(c));
+      for (let r = 0; r < 13; r++) {
+        if (rm & (1 << r)) continue;
+        if (findStraightHigh(rm | (1 << r)) !== -1) straightOuts++;
+      }
+    }
+    const oesd = straightOuts >= 2;
+    const gutshot = straightOuts === 1;
+    const overcards = board.length > 0 && heroMax > topBoard && heroMin > topBoard;
+
+    // Hand strength tier (0 = Air .. 5 = Monster)
+    let tier = 0;
+    let tierLabel = 'Air';
+    if (ev.cat >= 4) {
+      tier = 5; tierLabel = ev.name;
+    } else if (ev.cat === 3 || ev.cat === 2) {
+      // Check if trips/two-pair uses hero's cards rather than pure board
+      const boardEv = board.length >= 5 ? evaluateBest(board) : null;
+      if (boardEv && boardEv.score === ev.score) {
+        tier = 1; tierLabel = 'Plays the Board';
+      } else {
+        tier = 5; tierLabel = ev.cat === 3 ? 'Set / Trips' : 'Two Pair';
+      }
+    } else if (ev.cat === 1) {
+      const p = ev.primary;
+      const boardHasPair = board.filter(c => cardRank(c) === p).length >= 2;
+      if (boardHasPair) {
+        tier = heroMax === 12 ? 1.5 : 0.8;
+        tierLabel = heroMax === 12 ? 'Ace-High on Paired Board' : 'Board Pair Only';
+      } else if (pocketPair && p > topBoard) {
+        tier = 4.2; tierLabel = 'Overpair';
+      } else if (p === topBoard) {
+        const kicker = h0 === p ? h1 : h0;
+        if (kicker >= 10) { tier = 4.0; tierLabel = 'Top Pair Good Kicker'; }
+        else { tier = 3.2; tierLabel = 'Top Pair'; }
+      } else if (p > secondBoard) {
+        tier = 2.6; tierLabel = 'Underpair / High Mid Pair';
+      } else if (p === secondBoard) {
+        tier = 2.3; tierLabel = 'Second Pair';
+      } else {
+        tier = 1.6; tierLabel = 'Weak Pair';
+      }
+    } else {
+      tier = heroMax === 12 ? 1.1 : 0.4;
+      tierLabel = heroMax === 12 ? 'Ace-High' : 'High Card';
+    }
+
+    const draws = [];
+    if (nutFlushDraw) draws.push('Nut FD');
+    else if (flushDraw) draws.push('Flush Draw');
+    if (oesd) draws.push('OESD');
+    else if (gutshot) draws.push('Gutshot');
+    if (!flushDraw && bdfd) draws.push('BDFD');
+    if (overcards && tier < 2) draws.push('2 Overcards');
+
+    const drawScore = (flushDraw ? 2.2 : 0) + (oesd ? 1.8 : 0) + (gutshot ? 0.8 : 0) + (bdfd ? 0.45 : 0) + (overcards ? 0.45 : 0);
+
+    return {
+      ev, tier, tierLabel,
+      flushDraw, nutFlushDraw, oesd, gutshot, bdfd, overcards, nutFlushBlocker,
+      drawScore,
+      drawText: draws.length ? draws.join(' + ') : (ev.cat >= 1 ? tierLabel : 'No Draw')
+    };
+  }
+
+  function calcEquity(hero, board, villainCombos, iterations = 360) {
+    if (!villainCombos || villainCombos.length === 0) return 0.5;
+    const dead = new Set([...hero, ...board]);
+    const valid = villainCombos.filter(v => !dead.has(v.c1) && !dead.has(v.c2));
+    if (valid.length === 0) return 0.5;
+
+    // Build prefix weight sums for O(log N) weighted sampling
+    const cdf = new Float64Array(valid.length);
+    let tot = 0;
+    for (let i = 0; i < valid.length; i++) { tot += valid[i].w; cdf[i] = tot; }
+
+    // On river, exact enumeration over valid villain combos (super fast!)
+    if (board.length === 5) {
+      const heroScore = evaluateBest([...hero, ...board]).score;
+      let winW = 0, tieW = 0, sumW = 0;
+      const vCards = [0, 0, board[0], board[1], board[2], board[3], board[4]];
+      for (let i = 0; i < valid.length; i++) {
+        const vc = valid[i];
+        vCards[0] = vc.c1; vCards[1] = vc.c2;
+        const vs = evaluateBest(vCards).score;
+        sumW += vc.w;
+        if (heroScore > vs) winW += vc.w;
+        else if (heroScore === vs) tieW += vc.w;
+      }
+      return sumW > 0 ? (winW + 0.5 * tieW) / sumW : 0.5;
+    }
+
+    // Remaining deck excluding hero & board
+    const rem = [];
+    for (let c = 0; c < 52; c++) if (!dead.has(c)) rem.push(c);
+    const need = 5 - board.length;
+    const hBuf = new Array(7);
+    const vBuf = new Array(7);
+    hBuf[0] = hero[0]; hBuf[1] = hero[1];
+    for (let i = 0; i < board.length; i++) { hBuf[2 + i] = board[i]; vBuf[2 + i] = board[i]; }
+
+    let wins = 0, ties = 0;
+    for (let it = 0; it < iterations; it++) {
+      // Binary search weighted villain combo
+      const r = Math.random() * tot;
+      let lo = 0, hi = valid.length - 1;
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if (cdf[mid] < r) lo = mid + 1;
+        else hi = mid;
+      }
+      const vc = valid[lo];
+      vBuf[0] = vc.c1; vBuf[1] = vc.c2;
+
+      // Sample `need` distinct cards from rem excluding vc.c1 & vc.c2
+      const picked = [];
+      let guard = 0;
+      while (picked.length < need && guard < 40) {
+        guard++;
+        const cand = rem[(Math.random() * rem.length) | 0];
+        if (cand === vc.c1 || cand === vc.c2 || picked.includes(cand)) continue;
+        picked.push(cand);
+      }
+      for (let k = 0; k < need; k++) {
+        hBuf[2 + board.length + k] = picked[k];
+        vBuf[2 + board.length + k] = picked[k];
+      }
+      const hs = evaluateBest(hBuf).score;
+      const vs = evaluateBest(vBuf).score;
+      if (hs > vs) wins++;
+      else if (hs === vs) ties++;
+    }
+    return (wins + 0.5 * ties) / iterations;
+  }
+
+  // ============================================================================
+  // 4. GTO STRATEGY & EV SOLVER (PREFLOP + POSTFLOP)
+  // ============================================================================
+  function normalizeFreqs(rawMap) {
+    const keys = Object.keys(rawMap);
+    const sum = keys.reduce((a, k) => a + Math.max(0, rawMap[k]), 0);
+    const out = {};
+    if (sum <= 0) {
+      out[keys[0]] = 100;
+      for (let i = 1; i < keys.length; i++) out[keys[i]] = 0;
+      return out;
+    }
+    let acc = 0;
+    let maxKey = keys[0], maxVal = -1;
+    for (const k of keys) {
+      const v = Math.round((Math.max(0, rawMap[k]) / sum) * 100);
+      out[k] = v;
+      acc += v;
+      if (v > maxVal) { maxVal = v; maxKey = k; }
+    }
+    out[maxKey] += (100 - acc);
+    return out;
+  }
+
+  function solveSpot(state, forActor = 'hero') {
+    const isHero = forActor === 'hero';
+    const cards = isHero ? state.hero : state.villain;
+    const pos = isHero ? state.heroPos : state.villainPos;
+    const oppPos = isHero ? state.villainPos : state.heroPos;
+    const stack = isHero ? state.heroStack : state.villainStack;
+    const oppStack = isHero ? state.villainStack : state.heroStack;
+    const effStack = Math.min(stack, oppStack + state.toCall);
+    const toCall = state.toCall;
+    const pot = state.pot;
+    const potOdds = toCall > 0 ? toCall / (pot + toCall) : 0;
+    const mdf = toCall > 0 ? pot / (pot + toCall) : 1;
+    const key = handKey(cards[0], cards[1]);
+    const isPFA = isHero ? state.heroIsPFA : !state.heroIsPFA;
+    const isIP = isHero ? state.heroIP : !state.heroIP;
+
+    // --- PREFLOP SOLVER ---
+    if (state.street === 0) {
+      const actions = [];
+      let freqs = {};
+      let reason = '';
+      let spotTitle = '';
+      let eq = 0.5;
+
+      if (state.preflopRaises === 0) {
+        // RFI Spot
+        const openAmt = pos === 'SB' ? 3.0 : 2.5;
+        const rfi = getPreflopRFI(pos, key);
+        spotTitle = `${pos} RFI · 100bb`;
+        actions.push(
+          { id: 'fold', label: 'Fold', sub: '0 BB', amt: 0, cls: 'btn-fold', seg: 'seg-fold' },
+          { id: 'open', label: 'Open', sub: `${openAmt.toFixed(1)} BB`, amt: openAmt, cls: 'btn-open', seg: 'seg-open' }
+        );
+        freqs = normalizeFreqs({ fold: rfi.fold, open: rfi.open });
+        eq = Math.min(0.85, Math.max(0.28, preflopStrength(key) / 115));
+        reason = rfi.open >= 75
+          ? `${key} is a clear profitable RFI from ${pos} in 6-max 100bb with strong equity & playability.`
+          : rfi.open >= 20
+            ? `${key} is a borderline solver mix from ${pos} (~${rfi.open}% open / ${rfi.fold}% fold) near bottom of range.`
+            : `${key} lacks sufficient equity and postflop playability to open from ${pos} — pure GTO fold.`;
+      } else if (state.preflopRaises === 1) {
+        // Facing Open
+        const r3To = Math.min(stack + state.heroCommit, Math.max(state.villainCommit * 3.0, isIP ? 8.0 : 10.0));
+        const r3Add = Math.max(toCall, Math.round((r3To - state.heroCommit) * 10) / 10);
+        const vs = getPreflopVsOpen(pos, oppPos, key);
+        spotTitle = `${pos} vs ${oppPos} Open`;
+        actions.push(
+          { id: 'fold', label: 'Fold', sub: '0 BB', amt: 0, cls: 'btn-fold', seg: 'seg-fold' },
+          { id: 'call', label: 'Call', sub: `${Math.min(stack, toCall).toFixed(1)} BB`, amt: Math.min(stack, toCall), cls: 'btn-call', seg: 'seg-call' },
+          { id: 'raise', label: '3-Bet', sub: `to ${r3To.toFixed(1)} BB`, amt: r3Add, target: r3To, cls: 'btn-raise', seg: 'seg-raise' }
+        );
+        freqs = normalizeFreqs({ fold: vs.fold, call: vs.call, raise: vs.raise });
+        eq = calcEquity(cards, [], state.villainCombos, isHero ? 260 : 80);
+        if (vs.raise >= 55) {
+          reason = `${key} plays best as a 3-bet from ${pos} vs ${oppPos} (${vs.raise}% 3-bet) to build the pot with value/blockers and deny equity.`;
+        } else if (vs.call >= 55) {
+          reason = `${pos === 'BB' ? `Great pot odds (${(potOdds*100).toFixed(0)}% needed) in BB` : `Strong playability`} makes ${key} a high-frequency call (${vs.call}%) vs ${oppPos}'s opening range.`;
+        } else if (vs.fold >= 70) {
+          reason = `${key} is dominated by ${oppPos}'s opening range and under-realizes equity — fold ${vs.fold}% of the time.`;
+        } else {
+          reason = `${key} mixes between 3-bet (${vs.raise}%), call (${vs.call}%), and fold (${vs.fold}%) to keep your ${pos} range balanced.`;
+        }
+      } else if (state.preflopRaises === 2) {
+        // Facing 3-Bet
+        const r4To = Math.min(stack + state.heroCommit, Math.max(state.villainCommit * 2.3, 23.0));
+        const r4Add = Math.max(toCall, Math.round((r4To - state.heroCommit) * 10) / 10);
+        const vs3 = getPreflopVs3Bet(isIP, key);
+        spotTitle = `${pos} vs ${oppPos} 3-Bet`;
+        actions.push(
+          { id: 'fold', label: 'Fold', sub: '0 BB', amt: 0, cls: 'btn-fold', seg: 'seg-fold' },
+          { id: 'call', label: 'Call', sub: `${Math.min(stack, toCall).toFixed(1)} BB`, amt: Math.min(stack, toCall), cls: 'btn-call', seg: 'seg-call' },
+          { id: 'raise', label: r4Add >= stack - 1 ? 'All-In' : '4-Bet', sub: `to ${r4To.toFixed(1)} BB`, amt: r4Add, target: r4To, cls: 'btn-jam', seg: 'seg-jam' }
+        );
+        freqs = normalizeFreqs({ fold: vs3.fold, call: vs3.call, raise: vs3.raise });
+        eq = calcEquity(cards, [], state.villainCombos, isHero ? 260 : 80);
+        reason = vs3.raise >= 50
+          ? `${key} is a solver 4-bet (${vs3.raise}%) vs ${oppPos}'s 3-bet (${preflopStrength(key) > 85 ? 'for pure value' : 'as a polar blocker bluff'}).`
+          : vs3.call >= 50
+            ? `${key} defends cleanly as a call (${vs3.call}%) vs 3-bet ${isIP ? 'with positional advantage' : 'to protect your calling range'}.`
+            : `${key} falls below MDF threshold vs a tight 3-bet range — clean fold (${vs3.fold}%).`;
+      } else {
+        // Facing 4-Bet or Jam
+        const vs4 = getPreflopVs4Bet(key);
+        const callAmt = Math.min(stack, toCall);
+        spotTitle = `${pos} vs 4-Bet / Jam`;
+        actions.push(
+          { id: 'fold', label: 'Fold', sub: '0 BB', amt: 0, cls: 'btn-fold', seg: 'seg-fold' },
+          { id: 'call', label: 'Call', sub: `${callAmt.toFixed(1)} BB`, amt: callAmt, cls: 'btn-call', seg: 'seg-call' }
+        );
+        if (stack > callAmt + 2) {
+          actions.push({ id: 'jam', label: '5-Bet Jam', sub: `${stack.toFixed(1)} BB`, amt: stack, cls: 'btn-jam', seg: 'seg-jam' });
+          freqs = normalizeFreqs({ fold: vs4.fold, call: vs4.call, jam: vs4.jam });
+        } else {
+          freqs = normalizeFreqs({ fold: vs4.fold, call: vs4.call + vs4.jam });
+        }
+        eq = calcEquity(cards, [], state.villainCombos, isHero ? 240 : 80);
+        reason = vs4.jam >= 50
+          ? `Top of range (${key}) — 5-bet jam for value & fold equity at 100bb.`
+          : vs4.call >= 40
+            ? `${key} retains enough equity vs a polarized 4-bet range to continue.`
+            : `${key} is crushed by a 4-betting range — fold cleanly.`;
+      }
+
+      return { actions, freqs, eq, potOdds, mdf, reason, spotTitle, texture: 'Preflop · 100bb', drawText: `Hand: ${key}` };
+    }
+
+    // --- POSTFLOP SOLVER (FLOP, TURN, RIVER) ---
+    const streetNames = ['Preflop', 'Flop', 'Turn', 'River'];
+    const stName = streetNames[state.street];
+    const tex = analyzeBoard(state.board);
+    const hand = analyzeHeroPostflop(cards, state.board);
+    const eq = calcEquity(cards, state.board, state.villainCombos, isHero ? 360 : 90);
+    const spr = effStack / Math.max(1, pot);
+
+    const actions = [];
+    let raw = {};
+    let reason = '';
+    const spotTitle = `${stName} · ${pos} ${isIP ? 'IP' : 'OOP'} ${isPFA ? '(PFA)' : '(Caller)'}`;
+
+    if (toCall <= 0.01) {
+      // Option to Check or Bet (33%, 66%, 100%/Jam)
+      const b33 = Math.min(stack, Math.max(1, Math.round(pot * 0.33 * 2) / 2));
+      const b66 = Math.min(stack, Math.max(b33 + 0.5, Math.round(pot * 0.67 * 2) / 2));
+      const b100 = Math.min(stack, Math.max(b66 + 0.5, Math.round(pot * 1.05 * 2) / 2));
+
+      actions.push({ id: 'check', label: 'Check', sub: '0 BB', amt: 0, cls: 'btn-check', seg: 'seg-check' });
+      if (stack > 0.5) {
+        actions.push({ id: 'bet33', label: 'Bet 33%', sub: `${b33.toFixed(1)} BB`, amt: b33, cls: 'btn-bet33', seg: 'seg-bet33' });
+        if (b66 > b33 + 0.4 && b66 < stack) {
+          actions.push({ id: 'bet66', label: 'Bet 66%', sub: `${b66.toFixed(1)} BB`, amt: b66, cls: 'btn-bet66', seg: 'seg-bet66' });
+        }
+        const isJam = b100 >= stack - 0.5;
+        actions.push({
+          id: 'bet100',
+          label: isJam ? 'All-In' : 'Bet Pot',
+          sub: `${(isJam ? stack : b100).toFixed(1)} BB`,
+          amt: isJam ? stack : b100,
+          cls: 'btn-bet100',
+          seg: 'seg-bet100'
+        });
+      }
+
+      const rangeAdv = isPFA && (tex.highRank >= 10 || !tex.connected);
+      const dryHighBoard = tex.wet <= 1.2 && tex.highRank >= 10;
+
+      if (state.street === 3) {
+        // River: Polarized value vs bluff vs showdown check
+        if (eq >= 0.78) {
+          raw = { check: 10, bet33: 15, bet66: 35, bet100: 40 };
+          reason = `Monster river value (${hand.tierLabel}, ${(eq*100).toFixed(0)}% eq) — size up (66%–Pot) to maximize value from bluff-catchers.`;
+        } else if (eq >= 0.62) {
+          raw = { check: 25, bet33: 45, bet66: 25, bet100: 5 };
+          reason = `Thin value spot (${hand.tierLabel}, ${(eq*100).toFixed(0)}% eq) — small 33% block-bet gets called by worse pairs while controlling pot.`;
+        } else if (eq >= 0.36) {
+          raw = { check: 88, bet33: 10, bet66: 2, bet100: 0 };
+          reason = `Medium showdown value (${hand.tierLabel}) — check back cleanly; betting folds out worse and only gets called by better.`;
+        } else if (hand.nutFlushBlocker || hand.tier < 1) {
+          // Good river bluff candidate
+          const bluffFreq = hand.nutFlushBlocker ? 65 : 38;
+          raw = { check: 100 - bluffFreq, bet33: 5, bet66: Math.round(bluffFreq * 0.45), bet100: Math.round(bluffFreq * 0.55) };
+          reason = hand.nutFlushBlocker
+            ? `Zero showdown value + Nut Flush Blocker — prime polarized river bluff candidate (${bluffFreq}% large bet).`
+            : `No showdown value (${(eq*100).toFixed(0)}% eq) — mix polarized river bluffs (~${bluffFreq}%) to balance value bets.`;
+        } else {
+          raw = { check: 78, bet33: 10, bet66: 8, bet100: 4 };
+          reason = `Weak river holding — mostly give up (${78}% check) unless you hold key blockers to Villain's calling range.`;
+        }
+      } else {
+        // Flop / Turn
+        if (hand.tier >= 4.0) {
+          // Sets, Two Pair, Overpairs, TPTK
+          if (dryHighBoard && rangeAdv) {
+            raw = { check: 15, bet33: 55, bet66: 25, bet100: 5 };
+            reason = `Strong value (${hand.tierLabel}) with range advantage on ${tex.tag} board — high-frequency 33% c-bet keeps Villain's range wide.`;
+          } else {
+            raw = { check: 18, bet33: 20, bet66: 44, bet100: 18 };
+            reason = `${hand.tierLabel} on dynamic ${tex.tag} board — bet 66%+ for value and equity denial against draws.`;
+          }
+        } else if (hand.tier >= 2.3) {
+          // Medium / Top Pair weak kicker / Second pair
+          if (rangeAdv && dryHighBoard && state.street === 1) {
+            raw = { check: 35, bet33: 55, bet66: 10, bet100: 0 };
+            reason = `On ${tex.tag}, PFA's range advantage supports small 33% range bets even with medium pairs (${hand.tierLabel}), mixing checks to protect range.`;
+          } else {
+            raw = { check: 72, bet33: 20, bet66: 8, bet100: 0 };
+            reason = `${hand.tierLabel} prefers pot control (${72}% check) on ${tex.tag} — betting inflates pot vs stronger hands.`;
+          }
+        } else if (hand.drawScore >= 1.6) {
+          // Strong draw / Combo draw -> semi-bluff!
+          raw = { check: 22, bet33: 23, bet66: 38, bet100: 17 };
+          reason = `High-equity semi-bluff (${hand.drawText}, ${(eq*100).toFixed(0)}% eq) — bet aggressively to combine fold equity with strong draw equity.`;
+        } else if (rangeAdv && state.street === 1 && (hand.drawScore >= 0.4 || dryHighBoard)) {
+          // Flop range c-bet with backdoors / overcards
+          raw = { check: 32, bet33: 58, bet66: 10, bet100: 0 };
+          reason = `PFA range advantage on ${tex.tag} favors a 33% range c-bet with ${hand.drawText} to fold out Villain's air.`;
+        } else if (hand.drawScore >= 0.7) {
+          // Gutshot / backdoor mix
+          raw = { check: 55, bet33: 25, bet66: 18, bet100: 2 };
+          reason = `${hand.drawText} mixes checks and medium bluffs to stay balanced on ${tex.tag}.`;
+        } else {
+          // Pure air without range advantage
+          raw = { check: 80, bet33: 12, bet66: 6, bet100: 2 };
+          reason = `Low equity (${(eq*100).toFixed(0)}%) without strong draws or range advantage — mostly check/give up.`;
+        }
+      }
+      // Remove any actions not in actions[]
+      const filtered = {};
+      for (const a of actions) filtered[a.id] = raw[a.id] ?? 0;
+      const freqs = normalizeFreqs(filtered);
+      return { actions, freqs, eq, potOdds, mdf, reason, spotTitle, texture: tex.tag, drawText: hand.drawText };
+    } else {
+      // Facing a Bet / Raise: Fold, Call, Raise / All-In
+      const callAmt = Math.min(stack, toCall);
+      const raiseAmt = Math.min(stack, Math.max(callAmt * 2.6, Math.round((toCall * 3 + pot * 0.25) * 2) / 2));
+      const canRaise = stack > callAmt + 1.5 && state.raisesThisStreet < 2;
+
+      actions.push(
+        { id: 'fold', label: 'Fold', sub: '0 BB', amt: 0, cls: 'btn-fold', seg: 'seg-fold' },
+        { id: 'call', label: callAmt >= stack - 0.1 ? 'Call All-In' : 'Call', sub: `${callAmt.toFixed(1)} BB`, amt: callAmt, cls: 'btn-call', seg: 'seg-call' }
+      );
+      if (canRaise) {
+        const isJam = raiseAmt >= stack - 0.5;
+        actions.push({
+          id: 'raise',
+          label: isJam ? 'Jam' : 'Raise',
+          sub: `${(isJam ? stack : raiseAmt).toFixed(1)} BB`,
+          amt: isJam ? stack : raiseAmt,
+          cls: isJam ? 'btn-jam' : 'btn-raise',
+          seg: isJam ? 'seg-jam' : 'seg-raise'
+        });
+      }
+
+      const eqMargin = eq - potOdds;
+      const impliedBoost = state.street < 3 && hand.drawScore >= 1.5 ? 0.08 : 0;
+      const effMargin = eqMargin + impliedBoost;
+
+      if (hand.tier >= 4.5 && eq >= 0.72) {
+        // Nutted hands -> Raise for value & mix slowplay IP
+        const rFreq = canRaise ? (isIP && state.street === 1 ? 58 : 78) : 0;
+        raw = { fold: 0, call: 100 - rFreq, raise: rFreq };
+        reason = `Nutted hand (${hand.tierLabel}, ${(eq*100).toFixed(0)}% eq) vs ${(potOdds*100).toFixed(0)}% pot odds — ${canRaise ? `raise ${rFreq}% for value` : 'snap call'}.`;
+      } else if (hand.drawScore >= 2.0 && state.street < 3 && canRaise) {
+        // Combo / Nut FD check-raise semi-bluff
+        raw = { fold: 0, call: 52, raise: 48 };
+        reason = `Strong draw (${hand.drawText}, ${(eq*100).toFixed(0)}% eq) — mix calls and aggressive raises as a GTO semi-bluff.`;
+      } else if (effMargin >= 0.10) {
+        // Clear Call
+        const rFreq = canRaise && hand.tier >= 3.8 && eq >= 0.65 ? 25 : 0;
+        raw = { fold: 0, call: 100 - rFreq, raise: rFreq };
+        reason = `Equity (${(eq*100).toFixed(0)}%) comfortably exceeds pot odds (${(potOdds*100).toFixed(0)}%) — profitable continue (${hand.tierLabel}).`;
+      } else if (effMargin >= -0.04) {
+        // Indifferent bluff-catcher zone!
+        const callFreq = Math.round(Math.max(20, Math.min(80, 50 + effMargin * 400)));
+        const bluffRaise = canRaise && hand.nutFlushBlocker && state.street === 3 ? 25 : 0;
+        raw = { fold: Math.max(0, 100 - callFreq - bluffRaise), call: callFreq, raise: bluffRaise };
+        reason = `Indifference zone: ${(eq*100).toFixed(0)}% equity vs ${(potOdds*100).toFixed(0)}% pot odds (MDF ${(mdf*100).toFixed(0)}%) — mix call (${callFreq}%) & fold.`;
+      } else if (canRaise && hand.nutFlushBlocker && state.street === 3) {
+        raw = { fold: 65, call: 5, raise: 30 };
+        reason = `Below pot odds to call, but the Nut Flush Blocker makes a solver bluff-raise candidate (~30%).`;
+      } else {
+        raw = { fold: 94, call: 6, raise: 0 };
+        reason = `Equity (${(eq*100).toFixed(0)}%) is well below required pot odds (${(potOdds*100).toFixed(0)}%) — disciplined GTO fold.`;
+      }
+
+      const filtered = {};
+      for (const a of actions) filtered[a.id] = raw[a.id] ?? 0;
+      const freqs = normalizeFreqs(filtered);
+      return { actions, freqs, eq, potOdds, mdf, reason, spotTitle, texture: tex.tag, drawText: hand.drawText };
+    }
+  }
+
+  function gradeDecision(sol, chosenId, pot) {
+    const chosenFreq = sol.freqs[chosenId] ?? 0;
+    const maxFreq = Math.max(...Object.values(sol.freqs));
+    let grade = 'optimal', label = 'OPTIMAL';
+    if (chosenFreq >= 45 || chosenFreq >= maxFreq - 5) {
+      grade = 'optimal'; label = 'OPTIMAL';
+    } else if (chosenFreq >= 15) {
+      grade = 'mixed'; label = 'MIXED OK';
+    } else if (chosenFreq >= 5) {
+      grade = 'inaccuracy'; label = 'INACCURACY';
+    } else {
+      grade = 'blunder'; label = 'BLUNDER';
+    }
+
+    // Consistent EV loss in BB: 0 for pure/top optimal, scales with frequency gap & pot size
+    let evLoss = 0;
+    if (grade === 'mixed') evLoss = Math.round(((maxFreq - chosenFreq) / 100) * Math.min(pot, 18) * 0.04 * 100) / 100;
+    else if (grade === 'inaccuracy') evLoss = Math.round(((maxFreq - chosenFreq) / 100) * Math.min(pot + 2, 24) * 0.11 * 100) / 100;
+    else if (grade === 'blunder') evLoss = Math.round(Math.max(0.15, ((maxFreq - chosenFreq) / 100) * Math.min(pot + 3, 30) * 0.22) * 100) / 100;
+
+    return { grade, label, chosenFreq, evLoss };
+  }
+
+  function sampleAction(freqs) {
+    const r = Math.random() * 100;
+    let acc = 0;
+    const keys = Object.keys(freqs);
+    for (const k of keys) {
+      acc += freqs[k];
+      if (r <= acc) return k;
+    }
+    return keys[keys.length - 1];
+  }
+
+  // ============================================================================
+  // 5. GAME ENGINE & HAND FLOW STATE MACHINE
+  // ============================================================================
+  const MATCHUPS = [
+    { heroPos: 'BTN', villainPos: 'BB', heroIP: true, villainOpensFirst: false },
+    { heroPos: 'CO',  villainPos: 'BB', heroIP: true, villainOpensFirst: false },
+    { heroPos: 'UTG', villainPos: 'BTN', heroIP: false, villainOpensFirst: false },
+    { heroPos: 'SB',  villainPos: 'BB', heroIP: false, villainOpensFirst: false },
+    { heroPos: 'BB',  villainPos: 'BTN', heroIP: false, villainOpensFirst: true },
+    { heroPos: 'BB',  villainPos: 'CO',  heroIP: false, villainOpensFirst: true },
+    { heroPos: 'BTN', villainPos: 'CO',  heroIP: true, villainOpensFirst: true },
+    { heroPos: 'BB',  villainPos: 'UTG', heroIP: false, villainOpensFirst: true },
+    { heroPos: 'SB',  villainPos: 'BTN', heroIP: false, villainOpensFirst: true }
+  ];
+
+  const STORAGE_KEY = 'pokergto_session_v1';
+  function loadSession() {
+    try {
+      const s = JSON.parse(localStorage.getItem(STORAGE_KEY));
+      if (s && typeof s.decisions === 'number') return s;
+    } catch (_) {}
+    return { hands: 0, decisions: 0, optimal: 0, mixed: 0, inaccuracies: 0, blunders: 0, evLoss: 0 };
+  }
+  function saveSession(s) {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(s)); } catch (_) {}
+  }
+
+  let session = loadSession();
+  let showHint = false;
+  let mode = 'full';
+  let state = null;
+  let currentSol = null;
+  let lastFeedback = null;
+
+  function dealWeightedVillainHand(deck, filterFn) {
+    // Pick a realistic villain hand from their range (weighted) so Villain doesn't open 72o from UTG
+    const candidates = [];
+    for (let i = 0; i < deck.length - 1; i++) {
+      for (let j = i + 1; j < deck.length; j++) {
+        const w = filterFn(handKey(deck[i], deck[j]));
+        if (w > 0) candidates.push({ i, j, w });
+      }
+    }
+    if (!candidates.length) {
+      return [deck.pop(), deck.pop()];
+    }
+    const tot = candidates.reduce((a, c) => a + c.w, 0);
+    let r = Math.random() * tot;
+    let pick = candidates[0];
+    for (const c of candidates) {
+      r -= c.w;
+      if (r <= 0) { pick = c; break; }
+    }
+    const c1 = deck[pick.i], c2 = deck[pick.j];
+    // Remove higher index first
+    deck.splice(pick.j, 1);
+    deck.splice(pick.i, 1);
+    return [c1, c2];
+  }
+
+  function newHand() {
+    const deck = shuffle(createDeck());
+    lastFeedback = null;
+
+    let matchup;
+    if (mode === 'flop') {
+      matchup = { heroPos: 'BTN', villainPos: 'BB', heroIP: true, villainOpensFirst: false };
+    } else if (mode === 'river') {
+      matchup = { heroPos: 'BB', villainPos: 'BTN', heroIP: false, villainOpensFirst: true };
+    } else {
+      matchup = MATCHUPS[(Math.random() * MATCHUPS.length) | 0];
+    }
+
+    const hero = [deck.pop(), deck.pop()];
+    let villain;
+
+    if (matchup.villainOpensFirst) {
+      villain = dealWeightedVillainHand(deck, k => getPreflopRFI(matchup.villainPos, k).open);
+    } else if (mode === 'flop') {
+      villain = dealWeightedVillainHand(deck, k => getPreflopVsOpen('BB', 'BTN', k).call);
+    } else {
+      villain = [deck.pop(), deck.pop()];
+    }
+
+    const heroBlind = matchup.heroPos === 'BB' ? 1.0 : (matchup.heroPos === 'SB' ? 0.5 : 0);
+    const villBlind = matchup.villainPos === 'BB' ? 1.0 : (matchup.villainPos === 'SB' ? 0.5 : 0);
+
+    state = {
+      deck,
+      hero,
+      villain,
+      board: [],
+      heroPos: matchup.heroPos,
+      villainPos: matchup.villainPos,
+      heroIP: matchup.heroIP,
+      heroIsPFA: !matchup.villainOpensFirst,
+      heroStack: 100 - heroBlind,
+      villainStack: 100 - villBlind,
+      heroCommit: heroBlind,
+      villainCommit: villBlind,
+      pot: 1.5, // SB + BB always in pot
+      toCall: 0,
+      street: 0,
+      preflopRaises: 0,
+      raisesThisStreet: 0,
+      checkedThisStreet: false,
+      over: false,
+      showVillain: false,
+      resultText: '6-Max 100bb · Select your GTO action',
+      resultCls: '',
+      villainActionText: 'Waiting',
+      villainActionCls: '',
+      heroActionText: 'Your Turn',
+      heroActionCls: '',
+      history: [],
+      villainCombos: []
+    };
+
+    const dead = new Set([...hero]);
+    state.villainCombos = buildRangeCombos(dead, k => {
+      if (matchup.villainOpensFirst) return getPreflopRFI(matchup.villainPos, k).open;
+      return 100;
+    });
+
+    if (mode === 'flop') {
+      // Jump straight to Flop SRP: Hero BTN opened 2.5bb, Villain BB called, BB checks Flop
+      state.street = 1;
+      state.heroIsPFA = true;
+      state.heroStack = 97.5;
+      state.villainStack = 97.5;
+      state.heroCommit = 0;
+      state.villainCommit = 0;
+      state.pot = 5.5;
+      state.toCall = 0;
+      state.checkedThisStreet = true;
+      state.board = [deck.pop(), deck.pop(), deck.pop()];
+      state.villainCombos = buildRangeCombos(new Set([...hero, ...state.board]), k => getPreflopVsOpen('BB', 'BTN', k).call);
+      state.villainActionText = 'Check';
+      state.villainActionCls = 'call';
+      state.history.push('BTN 2.5bb → BB Call', 'Flop: BB Check');
+    } else if (mode === 'river') {
+      // Jump straight to River Bluff-Catch Spot: BTN bets 66% pot on River, Hero in BB
+      state.street = 3;
+      state.heroIsPFA = false;
+      state.heroIP = false;
+      state.board = [deck.pop(), deck.pop(), deck.pop(), deck.pop(), deck.pop()];
+      state.pot = 16.0;
+      const bet = 11.0;
+      state.heroStack = 92.0;
+      state.villainStack = 81.0;
+      state.pot += bet;
+      state.toCall = bet;
+      state.villainActionText = `Bet ${bet.toFixed(1)}bb`;
+      state.villainActionCls = 'bet';
+      state.villainCombos = buildRangeCombos(new Set([...hero, ...state.board]), k => {
+        const w = getPreflopRFI('BTN', k).open;
+        return w > 0 ? w : 0;
+      });
+      state.history.push('BTN Bet Flop & Turn', `River: BTN Bet ${bet.toFixed(1)}bb`);
+    } else if (matchup.villainOpensFirst) {
+      // Villain opens 2.5bb (3bb from SB)
+      const openAmt = matchup.villainPos === 'SB' ? 3.0 : 2.5;
+      const add = openAmt - villBlind;
+      state.villainStack -= add;
+      state.villainCommit = openAmt;
+      state.pot = Math.round((state.pot + add) * 10) / 10;
+      state.toCall = Math.round((openAmt - heroBlind) * 10) / 10;
+      state.preflopRaises = 1;
+      state.villainActionText = `Open ${openAmt.toFixed(1)}bb`;
+      state.villainActionCls = 'bet';
+      state.history.push(`${matchup.villainPos} Open ${openAmt.toFixed(1)}bb`);
+    } else {
+      state.history.push(`Folded to ${matchup.heroPos}`);
+    }
+
+    currentSol = solveSpot(state, 'hero');
+    render();
+  }
+
+  function advanceStreet() {
+    if (state.street >= 3) {
+      resolveShowdown();
+      return;
+    }
+    state.street++;
+    state.toCall = 0;
+    state.heroCommit = 0;
+    state.villainCommit = 0;
+    state.raisesThisStreet = 0;
+    state.checkedThisStreet = false;
+    state.heroActionText = 'Waiting';
+    state.heroActionCls = '';
+    state.villainActionText = 'Waiting';
+    state.villainActionCls = '';
+
+    if (state.street === 1) {
+      state.board.push(state.deck.pop(), state.deck.pop(), state.deck.pop());
+    } else {
+      state.board.push(state.deck.pop());
+    }
+
+    // Filter out dead board cards from villainCombos
+    const dead = new Set([...state.hero, ...state.board]);
+    state.villainCombos = state.villainCombos.filter(v => !dead.has(v.c1) && !dead.has(v.c2));
+
+    // If all-in already, run out to showdown
+    if (state.heroStack <= 0.05 || state.villainStack <= 0.05) {
+      while (state.board.length < 5) state.board.push(state.deck.pop());
+      resolveShowdown();
+      return;
+    }
+
+    // OOP acts first postflop
+    if (state.heroIP) {
+      villainPostflopAct();
+    } else {
+      state.heroActionText = 'Your Turn';
+      currentSol = solveSpot(state, 'hero');
+      render();
+    }
+  }
+
+  function villainPostflopAct() {
+    const vSol = solveSpot(state, 'villain');
+    const chosen = sampleAction(vSol.freqs);
+    const actObj = vSol.actions.find(a => a.id === chosen) || vSol.actions[0];
+    const stTag = ['', 'Flop', 'Turn', 'River'][state.street];
+
+    if (chosen === 'fold') {
+      state.villainActionText = 'Fold';
+      state.villainActionCls = 'fold';
+      state.history.push(`${stTag}: ${state.villainPos} Fold`);
+      endHand('win', `Villain folds · Hero wins +${state.pot.toFixed(1)} BB`);
+      return;
+    }
+    if (chosen === 'check') {
+      state.villainActionText = 'Check';
+      state.villainActionCls = 'call';
+      state.history.push(`${stTag}: ${state.villainPos} Check`);
+      if (state.checkedThisStreet) {
+        advanceStreet();
+      } else {
+        state.checkedThisStreet = true;
+        state.heroActionText = 'Your Turn';
+        currentSol = solveSpot(state, 'hero');
+        render();
+      }
+      return;
+    }
+    if (chosen === 'call') {
+      const amt = Math.min(state.villainStack, state.toCall);
+      state.villainStack = Math.round((state.villainStack - amt) * 10) / 10;
+      state.pot = Math.round((state.pot + amt) * 10) / 10;
+      state.toCall = 0;
+      state.villainActionText = `Call ${amt.toFixed(1)}bb`;
+      state.villainActionCls = 'call';
+      state.history.push(`${stTag}: ${state.villainPos} Call`);
+      advanceStreet();
+      return;
+    }
+
+    // Bet or Raise
+    const amt = Math.min(state.villainStack, actObj.amt);
+    state.villainStack = Math.round((state.villainStack - amt) * 10) / 10;
+    state.pot = Math.round((state.pot + amt) * 10) / 10;
+    const isRaise = state.toCall > 0;
+    state.toCall = Math.round((amt - state.toCall) * 10) / 10;
+    if (state.toCall < 0.1) state.toCall = Math.round(amt * 10) / 10;
+    state.raisesThisStreet++;
+    state.checkedThisStreet = false;
+    state.villainActionText = `${isRaise ? 'Raise' : 'Bet'} ${amt.toFixed(1)}bb`;
+    state.villainActionCls = 'bet';
+    state.history.push(`${stTag}: ${state.villainPos} ${isRaise ? 'Raise' : 'Bet'} ${amt.toFixed(1)}bb`);
+
+    state.heroActionText = 'Your Turn';
+    currentSol = solveSpot(state, 'hero');
+    render();
+  }
+
+  function villainPreflopRespond(heroRaisedTo) {
+    const dead = new Set([...state.hero]);
+    const vKey = handKey(state.villain[0], state.villain[1]);
+
+    if (state.preflopRaises === 1) {
+      // Hero opened; Villain responds with vsOpen
+      const vs = getPreflopVsOpen(state.villainPos, state.heroPos, vKey);
+      const chosen = sampleAction(vs);
+      if (chosen === 'fold') {
+        state.villainActionText = 'Fold';
+        state.villainActionCls = 'fold';
+        state.history.push(`${state.villainPos} Fold`);
+        endHand('win', `Villain folds · Hero wins +${state.pot.toFixed(1)} BB`);
+        return;
+      }
+      if (chosen === 'call') {
+        const add = Math.min(state.villainStack, Math.max(0, heroRaisedTo - state.villainCommit));
+        state.villainStack = Math.round((state.villainStack - add) * 10) / 10;
+        state.villainCommit += add;
+        state.pot = Math.round((state.pot + add) * 10) / 10;
+        state.toCall = 0;
+        state.villainActionText = `Call ${heroRaisedTo.toFixed(1)}bb`;
+        state.villainActionCls = 'call';
+        state.history.push(`${state.villainPos} Call`);
+        state.villainCombos = buildRangeCombos(dead, k => getPreflopVsOpen(state.villainPos, state.heroPos, k).call);
+        if (mode === 'preflop') {
+          endHand('split', `Preflop complete · Villain calls (${vKey})`);
+        } else {
+          advanceStreet();
+        }
+        return;
+      }
+      // Villain 3-Bets!
+      const r3To = state.heroIP ? 10.0 : 8.5;
+      const add = Math.min(state.villainStack, r3To - state.villainCommit);
+      state.villainStack = Math.round((state.villainStack - add) * 10) / 10;
+      state.villainCommit += add;
+      state.pot = Math.round((state.pot + add) * 10) / 10;
+      state.toCall = Math.round((state.villainCommit - state.heroCommit) * 10) / 10;
+      state.preflopRaises = 2;
+      state.heroIsPFA = false;
+      state.villainActionText = `3-Bet ${state.villainCommit.toFixed(1)}bb`;
+      state.villainActionCls = 'bet';
+      state.history.push(`${state.villainPos} 3-Bet ${state.villainCommit.toFixed(1)}bb`);
+      state.villainCombos = buildRangeCombos(dead, k => getPreflopVsOpen(state.villainPos, state.heroPos, k).raise);
+      currentSol = solveSpot(state, 'hero');
+      render();
+      return;
+    }
+
+    if (state.preflopRaises === 2) {
+      // Hero 3-bet; Villain responds vs 3-bet
+      const vs3 = getPreflopVs3Bet(!state.heroIP, vKey);
+      const chosen = sampleAction(vs3);
+      if (chosen === 'fold') {
+        state.villainActionText = 'Fold';
+        state.villainActionCls = 'fold';
+        state.history.push(`${state.villainPos} Fold`);
+        endHand('win', `Villain folds to 3-Bet · Hero wins +${state.pot.toFixed(1)} BB`);
+        return;
+      }
+      if (chosen === 'call') {
+        const add = Math.min(state.villainStack, Math.max(0, state.heroCommit - state.villainCommit));
+        state.villainStack = Math.round((state.villainStack - add) * 10) / 10;
+        state.villainCommit += add;
+        state.pot = Math.round((state.pot + add) * 10) / 10;
+        state.toCall = 0;
+        state.villainActionText = `Call`;
+        state.villainActionCls = 'call';
+        state.history.push(`${state.villainPos} Call 3-Bet`);
+        state.villainCombos = buildRangeCombos(dead, k => getPreflopVs3Bet(!state.heroIP, k).call);
+        if (mode === 'preflop') {
+          endHand('split', `Preflop complete · Villain calls 3-Bet (${vKey})`);
+        } else {
+          advanceStreet();
+        }
+        return;
+      }
+      // Villain 4-Bets
+      const r4To = Math.min(100, 23.0);
+      const add = Math.min(state.villainStack, r4To - state.villainCommit);
+      state.villainStack = Math.round((state.villainStack - add) * 10) / 10;
+      state.villainCommit += add;
+      state.pot = Math.round((state.pot + add) * 10) / 10;
+      state.toCall = Math.round((state.villainCommit - state.heroCommit) * 10) / 10;
+      state.preflopRaises = 3;
+      state.heroIsPFA = false;
+      state.villainActionText = `4-Bet ${state.villainCommit.toFixed(1)}bb`;
+      state.villainActionCls = 'bet';
+      state.history.push(`${state.villainPos} 4-Bet ${state.villainCommit.toFixed(1)}bb`);
+      state.villainCombos = buildRangeCombos(dead, k => getPreflopVs3Bet(!state.heroIP, k).raise);
+      currentSol = solveSpot(state, 'hero');
+      render();
+      return;
+    }
+
+    // Hero 4-Bet or 5-Bet Jam
+    const vs4 = getPreflopVs4Bet(vKey);
+    const chosen = sampleAction(vs4);
+    if (chosen === 'fold') {
+      state.villainActionText = 'Fold';
+      state.villainActionCls = 'fold';
+      endHand('win', `Villain folds · Hero wins +${state.pot.toFixed(1)} BB`);
+      return;
+    }
+    // Call or Jam All-In -> run out
+    const add = Math.min(state.villainStack, Math.max(0, state.heroCommit - state.villainCommit));
+    state.villainStack = Math.round((state.villainStack - add) * 10) / 10;
+    state.pot = Math.round((state.pot + add) * 10) / 10;
+    state.villainActionText = 'Call';
+    state.villainActionCls = 'call';
+    if (mode === 'preflop') {
+      endHand('split', `Preflop complete · Villain continues (${vKey})`);
+    } else {
+      advanceStreet();
+    }
+  }
+
+  function resolveShowdown() {
+    state.showVillain = true;
+    const hEv = evaluateBest([...state.hero, ...state.board]);
+    const vEv = evaluateBest([...state.villain, ...state.board]);
+    if (hEv.score > vEv.score) {
+      endHand('win', `Hero wins +${state.pot.toFixed(1)} BB · ${hEv.name} beats ${vEv.name}`);
+    } else if (vEv.score > hEv.score) {
+      endHand('lose', `Villain wins ${state.pot.toFixed(1)} BB · ${vEv.name} beats ${hEv.name}`);
+    } else {
+      endHand('split', `Split Pot (${(state.pot / 2).toFixed(1)} BB each) · ${hEv.name}`);
+    }
+  }
+
+  function endHand(cls, text) {
+    state.over = true;
+    state.showVillain = true;
+    state.resultCls = cls;
+    state.resultText = text;
+    session.hands++;
+    saveSession(session);
+    render();
+  }
+
+  function handleHeroAction(actionId) {
+    if (!state || state.over || !currentSol) return;
+    const act = currentSol.actions.find(a => a.id === actionId);
+    if (!act) return;
+
+    // 1. Grade Hero decision against GTO solver (snapshot so next street never overwrites feedback)
+    const g = gradeDecision(currentSol, actionId, state.pot);
+    lastFeedback = { sol: currentSol, grade: g, chosenId: actionId };
+    session.decisions++;
+    if (g.grade === 'optimal') session.optimal++;
+    else if (g.grade === 'mixed') session.mixed++;
+    else if (g.grade === 'inaccuracy') session.inaccuracies++;
+    else session.blunders++;
+    session.evLoss = Math.round((session.evLoss + g.evLoss) * 100) / 100;
+    saveSession(session);
+
+    // 2. Apply Hero action to game state
+    const stTag = state.street === 0 ? '' : ['', 'Flop', 'Turn', 'River'][state.street] + ': ';
+
+    if (actionId === 'fold') {
+      state.heroActionText = 'Fold';
+      state.heroActionCls = 'fold';
+      state.history.push(`${stTag}${state.heroPos} Fold`);
+      endHand('lose', `Hero folds · Villain takes ${state.pot.toFixed(1)} BB`);
+      return;
+    }
+
+    if (state.street === 0) {
+      if (actionId === 'call') {
+        const add = Math.min(state.heroStack, state.toCall);
+        state.heroStack = Math.round((state.heroStack - add) * 10) / 10;
+        state.heroCommit += add;
+        state.pot = Math.round((state.pot + add) * 10) / 10;
+        state.toCall = 0;
+        state.heroActionText = `Call ${add.toFixed(1)}bb`;
+        state.heroActionCls = 'call';
+        state.history.push(`${state.heroPos} Call`);
+        if (mode === 'preflop') {
+          endHand('split', `Preflop drill complete · Grade: ${g.label}`);
+        } else {
+          advanceStreet();
+        }
+        return;
+      }
+      // Open / 3-Bet / 4-Bet / Jam
+      const targetCommit = act.target !== undefined
+        ? act.target
+        : (actionId === 'open' ? act.amt : Math.min(100, state.heroCommit + act.amt));
+      const add = Math.min(state.heroStack, Math.max(0, Math.round((targetCommit - state.heroCommit) * 10) / 10));
+      state.heroStack = Math.round((state.heroStack - add) * 10) / 10;
+      state.heroCommit = Math.round((state.heroCommit + add) * 10) / 10;
+      state.pot = Math.round((state.pot + add) * 10) / 10;
+      state.preflopRaises++;
+      state.heroIsPFA = true;
+      state.heroActionText = `${act.label} ${state.heroCommit.toFixed(1)}bb`;
+      state.heroActionCls = 'bet';
+      state.history.push(`${state.heroPos} ${act.label} ${state.heroCommit.toFixed(1)}bb`);
+      villainPreflopRespond(state.heroCommit);
+      return;
+    }
+
+    // Postflop Hero action
+    if (actionId === 'check') {
+      state.heroActionText = 'Check';
+      state.heroActionCls = 'call';
+      state.history.push(`${stTag}${state.heroPos} Check`);
+      if (state.checkedThisStreet) {
+        if (mode === 'flop') {
+          endHand('split', `Flop C-Bet drill complete · Grade: ${g.label}`);
+        } else {
+          advanceStreet();
+        }
+      } else {
+        state.checkedThisStreet = true;
+        villainPostflopAct();
+      }
+      return;
+    }
+
+    if (actionId === 'call') {
+      const add = Math.min(state.heroStack, state.toCall);
+      state.heroStack = Math.round((state.heroStack - add) * 10) / 10;
+      state.pot = Math.round((state.pot + add) * 10) / 10;
+      state.toCall = 0;
+      state.heroActionText = `Call ${add.toFixed(1)}bb`;
+      state.heroActionCls = 'call';
+      state.history.push(`${stTag}${state.heroPos} Call`);
+      advanceStreet();
+      return;
+    }
+
+    // Postflop Bet or Raise
+    const add = Math.min(state.heroStack, act.amt);
+    state.heroStack = Math.round((state.heroStack - add) * 10) / 10;
+    state.pot = Math.round((state.pot + add) * 10) / 10;
+    const prevToCall = state.toCall;
+    state.toCall = Math.max(0.5, Math.round((add - prevToCall) * 10) / 10);
+    state.raisesThisStreet++;
+    state.checkedThisStreet = false;
+    state.heroActionText = `${act.label} ${add.toFixed(1)}bb`;
+    state.heroActionCls = 'bet';
+    state.history.push(`${stTag}${state.heroPos} ${act.label}`);
+    if (mode === 'flop' && state.street === 1) {
+      // Let villain respond once then finish or continue
+      villainPostflopAct();
+    } else {
+      villainPostflopAct();
+    }
+  }
+
+  // ============================================================================
+  // 6. UI RENDERER & 13x13 PREFLOP RANGE MODAL
+  // ============================================================================
+  const $ = id => document.getElementById(id);
+
+  function renderCardEl(c, extraCls = '') {
+    if (c === null) return `<div class="card card-empty ${extraCls}"></div>`;
+    if (c === -1) return `<div class="card card-back ${extraCls}"></div>`;
+    const r = RANKS[cardRank(c)];
+    const s = SUITS[cardSuit(c)];
+    return `<div class="card suit-${s} ${extraCls} deal-in"><span class="rank">${r}</span><span class="suit">${SUIT_SYM[s]}</span></div>`;
+  }
+
+  function render() {
+    if (!state) return;
+
+    // Top bar stats
+    const acc = session.decisions > 0
+      ? Math.round(((session.optimal + session.mixed * 0.65) / session.decisions) * 100)
+      : null;
+    $('statsPill').innerHTML = acc !== null
+      ? `Acc: <b>${acc}%</b> · #${session.decisions}`
+      : `Acc: <b>--</b> · #0`;
+    $('hintBtn').classList.toggle('active', showHint);
+
+    // Villain Seat
+    $('villainPos').textContent = state.villainPos;
+    $('villainStack').textContent = `${state.villainStack.toFixed(1)} BB`;
+    $('villainAction').textContent = state.villainActionText;
+    $('villainAction').className = `action-tag ${state.villainActionCls}`;
+    $('villainCards').innerHTML = state.showVillain
+      ? state.villain.map(c => renderCardEl(c, 'card-sm')).join('')
+      : renderCardEl(-1, 'card-sm') + renderCardEl(-1, 'card-sm');
+
+    // Hero Seat
+    $('heroPos').textContent = state.heroPos;
+    $('heroStack').textContent = `${state.heroStack.toFixed(1)} BB`;
+    $('heroAction').textContent = state.over ? 'Hand Over' : state.heroActionText;
+    $('heroAction').className = `action-tag ${state.heroActionCls}`;
+    $('heroBadge').classList.toggle('active-turn', !state.over);
+    $('heroCards').innerHTML = state.hero.map(c => renderCardEl(c, 'card-hero')).join('');
+
+    const handEval = state.board.length >= 3
+      ? evaluateBest([...state.hero, ...state.board]).name
+      : `${handKey(state.hero[0], state.hero[1])} (${state.heroIP ? 'IP' : 'OOP'})`;
+    $('heroHandName').textContent = handEval;
+
+    // Board & Pot
+    const stNames = ['PREFLOP', 'FLOP', 'TURN', 'RIVER'];
+    $('streetPill').textContent = stNames[state.street];
+    $('potPill').textContent = `POT: ${state.pot.toFixed(1)} BB`;
+    const eff = Math.min(state.heroStack, state.villainStack);
+    $('sprPill').textContent = `SPR ${(eff / Math.max(1, state.pot)).toFixed(1)}`;
+
+    let boardHtml = '';
+    for (let i = 0; i < 5; i++) {
+      boardHtml += renderCardEl(i < state.board.length ? state.board[i] : null);
+    }
+    $('boardCards').innerHTML = boardHtml;
+
+    $('resultBanner').textContent = state.over ? state.resultText : (currentSol ? currentSol.spotTitle : '');
+    $('resultBanner').className = `result-banner ${state.over ? state.resultCls : ''}`;
+
+    // Coach Panel Card 1 (GTO Strategy & Grade)
+    const hintActive = showHint && !state.over && currentSol;
+    const coachSol = hintActive ? currentSol : (lastFeedback ? lastFeedback.sol : null);
+    if (coachSol) {
+      $('coachSpotLabel').textContent = hintActive ? `HINT · ${coachSol.spotTitle}` : `LAST · ${coachSol.spotTitle}`;
+      if (!hintActive && lastFeedback) {
+        $('gradeBadge').textContent = `${lastFeedback.grade.label} (${lastFeedback.grade.chosenFreq}%)`;
+        $('gradeBadge').className = `grade-badge ${lastFeedback.grade.grade}`;
+      } else {
+        $('gradeBadge').textContent = 'GTO HINT ON';
+        $('gradeBadge').className = 'grade-badge mixed';
+      }
+
+      let barHtml = '';
+      let legHtml = '';
+      for (const a of coachSol.actions) {
+        const pct = coachSol.freqs[a.id] ?? 0;
+        if (pct > 0) {
+          barHtml += `<div class="freq-seg ${a.seg}" style="width:${pct}%"></div>`;
+        }
+        const isChosen = !hintActive && lastFeedback && lastFeedback.chosenId === a.id;
+        legHtml += `<span class="freq-item ${isChosen ? 'chosen' : ''}"><i class="dot ${a.seg}"></i>${a.label} ${pct}%</span>`;
+      }
+      $('freqBar').innerHTML = barHtml;
+      $('freqLegend').innerHTML = legHtml;
+      $('coachReason').textContent = coachSol.reason;
+    } else {
+      $('coachSpotLabel').textContent = currentSol ? currentSol.spotTitle : 'GTO Coach';
+      $('gradeBadge').textContent = 'YOUR DECISION';
+      $('gradeBadge').className = 'grade-badge neutral';
+      $('freqBar').innerHTML = `<div class="freq-seg" style="width:100%;background:#1e293b"></div>`;
+      $('freqLegend').innerHTML = `<span class="freq-item" style="color:#94a3b8;">Act or tap <b>Hint</b> to reveal GTO frequencies</span>`;
+      $('coachReason').textContent = `Evaluate range advantage, equity, and pot odds before selecting an action.`;
+    }
+
+    // Coach Panel Card 2 (Live Telemetry for Current Spot)
+    if (currentSol) {
+      $('textureLabel').textContent = currentSol.texture;
+      const evL = lastFeedback ? lastFeedback.grade.evLoss : null;
+      $('evLossPill').textContent = evL !== null
+        ? (evL > 0 ? `-${evL.toFixed(2)} bb` : '0.00 bb')
+        : `Σ -${session.evLoss.toFixed(2)} bb`;
+      $('evLossPill').style.color = evL !== null && evL > 0.15 ? '#f87171' : '#34d399';
+
+      const eqPct = Math.round(currentSol.eq * 100);
+      $('drawLabel').textContent = currentSol.drawText;
+      $('eqVal').textContent = `${eqPct}%`;
+      $('eqVal').style.color = currentSol.potOdds > 0
+        ? (currentSol.eq >= currentSol.potOdds ? '#34d399' : '#f87171')
+        : '#34d399';
+      $('eqFill').style.width = `${Math.max(4, Math.min(100, eqPct))}%`;
+
+      if (currentSol.potOdds > 0) {
+        const poPct = (currentSol.potOdds * 100).toFixed(1);
+        $('potOddsVal').textContent = `${poPct}%`;
+        $('mdfVal').textContent = `${Math.round(currentSol.mdf * 100)}%`;
+        $('eqMarker').style.display = 'block';
+        $('eqMarker').style.left = `${Math.min(98, currentSol.potOdds * 100)}%`;
+      } else {
+        $('potOddsVal').textContent = 'Free';
+        $('mdfVal').textContent = '100%';
+        $('eqMarker').style.display = 'none';
+      }
+    }
+
+    $('historyStrip').textContent = state.history.slice(-3).join(' · ') || `Hand #${session.hands + 1}`;
+
+    // Action Dock
+    const dock = $('actionDock');
+    if (state.over) {
+      dock.innerHTML = `<button class="action-btn btn-next" id="nextHandBtn"><span class="act-label">Deal Next Hand ♠</span><span class="act-sub">Space / Enter</span></button>`;
+      $('nextHandBtn').onclick = () => newHand();
+    } else if (currentSol) {
+      dock.innerHTML = currentSol.actions.map((a, idx) =>
+        `<button class="action-btn ${a.cls}" data-act="${a.id}">
+          <span class="act-label">${a.label}</span>
+          <span class="act-sub">${a.sub}</span>
+        </button>`
+      ).join('');
+      dock.querySelectorAll('button[data-act]').forEach(btn => {
+        btn.onclick = () => handleHeroAction(btn.dataset.act);
+      });
+    }
+  }
+
+  // --- 13x13 GTO Range Chart Modal ---
+  let activeRangeTab = 'BTN';
+  const RANGE_TABS = [
+    { id: 'UTG', label: 'UTG RFI' },
+    { id: 'HJ',  label: 'HJ RFI' },
+    { id: 'CO',  label: 'CO RFI' },
+    { id: 'BTN', label: 'BTN RFI' },
+    { id: 'SB',  label: 'SB RFI' },
+    { id: 'BB_BTN', label: 'BB vs BTN' },
+    { id: 'BTN_CO', label: 'BTN vs CO' },
+    { id: 'VS3B',   label: 'IP vs 3B' }
+  ];
+
+  function renderRangeModal() {
+    $('rangeTabs').innerHTML = RANGE_TABS.map(t =>
+      `<button class="range-tab ${t.id === activeRangeTab ? 'active' : ''}" data-tab="${t.id}">${t.label}</button>`
+    ).join('');
+    $('rangeTabs').querySelectorAll('.range-tab').forEach(b => {
+      b.onclick = () => { activeRangeTab = b.dataset.tab; renderRangeModal(); };
+    });
+
+    const heroKey = state ? handKey(state.hero[0], state.hero[1]) : '';
+    let html = '';
+    let totalCombos = 0, playCombos = 0, raiseCombos = 0;
+
+    for (let row = 0; row < 13; row++) {
+      for (let col = 0; col < 13; col++) {
+        const r1 = 12 - row, r2 = 12 - col;
+        let k, combos;
+        if (row === col) { k = RANKS[r1] + RANKS[r2]; combos = 6; }
+        else if (row < col) { k = RANKS[r1] + RANKS[r2] + 's'; combos = 4; }
+        else { k = RANKS[r2] + RANKS[r1] + 'o'; combos = 12; }
+
+        let raise = 0, call = 0;
+        if (activeRangeTab === 'BB_BTN') {
+          const r = getPreflopVsOpen('BB', 'BTN', k);
+          raise = r.raise; call = r.call;
+        } else if (activeRangeTab === 'BTN_CO') {
+          const r = getPreflopVsOpen('BTN', 'CO', k);
+          raise = r.raise; call = r.call;
+        } else if (activeRangeTab === 'VS3B') {
+          const r = getPreflopVs3Bet(true, k);
+          raise = r.raise; call = r.call;
+        } else {
+          const r = getPreflopRFI(activeRangeTab, k);
+          raise = r.open; call = 0;
+        }
+
+        totalCombos += combos;
+        raiseCombos += combos * (raise / 100);
+        playCombos += combos * ((raise + call) / 100);
+
+        const bg = `linear-gradient(90deg, #d97706 0% ${raise}%, #059669 ${raise}% ${raise + call}%, #1e293b ${raise + call}% 100%)`;
+        const isHero = k === heroKey;
+        html += `<div class="rg-cell ${isHero ? 'rg-hero' : ''}" style="background:${bg}" title="${k}: Raise ${raise}% / Call ${call}%">${k}</div>`;
+      }
+    }
+    $('rangeGrid').innerHTML = html;
+    const playPct = ((playCombos / totalCombos) * 100).toFixed(1);
+    const raisePct = ((raiseCombos / totalCombos) * 100).toFixed(1);
+    $('rangeSummary').textContent = `VPIP ${playPct}% · Raise ${raisePct}%`;
+  }
+
+  // Event Wiring
+  $('newHandBtn').onclick = () => newHand();
+  $('hintBtn').onclick = () => { showHint = !showHint; render(); };
+  $('modeSelect').onchange = e => { mode = e.target.value; newHand(); };
+  $('rangeBtn').onclick = () => {
+    if (state) {
+      if (state.preflopRaises === 0 && ['UTG','HJ','CO','BTN','SB'].includes(state.heroPos)) activeRangeTab = state.heroPos;
+      else if (state.heroPos === 'BB') activeRangeTab = 'BB_BTN';
+      else if (state.preflopRaises >= 2) activeRangeTab = 'VS3B';
+      else activeRangeTab = 'BTN_CO';
+    }
+    renderRangeModal();
+    $('rangeModalBackdrop').classList.add('open');
+  };
+  $('closeRangeBtn').onclick = () => $('rangeModalBackdrop').classList.remove('open');
+  $('rangeModalBackdrop').onclick = e => {
+    if (e.target === $('rangeModalBackdrop')) $('rangeModalBackdrop').classList.remove('open');
+  };
+
+  // Keyboard shortcuts
+  window.addEventListener('keydown', e => {
+    if ($('rangeModalBackdrop').classList.contains('open')) {
+      if (e.key === 'Escape') $('rangeModalBackdrop').classList.remove('open');
+      return;
+    }
+    if (state && state.over && (e.key === ' ' || e.key === 'Enter')) {
+      e.preventDefault();
+      newHand();
+      return;
+    }
+    if (!currentSol || !state || state.over) return;
+    const k = e.key.toLowerCase();
+    if (k === 'f' && currentSol.actions.some(a => a.id === 'fold')) handleHeroAction('fold');
+    else if (k === 'c' && currentSol.actions.some(a => a.id === 'check' || a.id === 'call')) {
+      handleHeroAction(currentSol.actions.find(a => a.id === 'check' || a.id === 'call').id);
+    } else if (k === 'h') { showHint = !showHint; render(); }
+    else if (k >= '1' && k <= '4') {
+      const idx = parseInt(k, 10) - 1;
+      if (currentSol.actions[idx]) handleHeroAction(currentSol.actions[idx].id);
+    }
+  });
+
+  // Expose API for testing & diagnostics
+  window.PokerGTO = {
+    evaluateBest,
+    makeCard,
+    handKey,
+    getPreflopRFI,
+    getPreflopVsOpen,
+    getPreflopVs3Bet,
+    getPreflopVs4Bet,
+    analyzeBoard,
+    analyzeHeroPostflop,
+    calcEquity,
+    solveSpot,
+    gradeDecision,
+    newHand,
+    handleHeroAction,
+    getState: () => state,
+    getSolution: () => currentSol
+  };
+
+  // PWA Service Worker Registration
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    });
+  }
+
+  // Boot first hand
+  newHand();
+})();
+</script>
+</body>
+</html>

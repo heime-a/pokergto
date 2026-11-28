@@ -1,0 +1,189 @@
+const fs = require('fs');
+const vm = require('vm');
+const assert = require('assert');
+
+// Load index.html and extract inline <script>
+const html = fs.readFileSync(__dirname + '/index.html', 'utf8');
+const match = html.match(/<script>([\s\S]*?)<\/script>/);
+assert(match, 'Could not find inline <script> in index.html');
+
+// Verify PWA tags and files
+assert(html.includes('rel="manifest" href="manifest.json"'), 'Missing manifest link');
+assert(html.includes("serviceWorker.register('./sw.js')"), 'Missing SW registration');
+const manifest = JSON.parse(fs.readFileSync(__dirname + '/manifest.json', 'utf8'));
+assert.strictEqual(manifest.id, '/pokergto/');
+assert.strictEqual(manifest.display, 'standalone');
+assert(fs.existsSync(__dirname + '/sw.js'), 'Missing sw.js');
+assert(fs.existsSync(__dirname + '/icon-192.png'), 'Missing icon-192.png');
+assert(fs.existsSync(__dirname + '/icon-512.png'), 'Missing icon-512.png');
+
+// Minimal DOM stub for running index.html script in Node
+function makeEl(id) {
+  return {
+    id,
+    textContent: '',
+    innerHTML: '',
+    className: '',
+    value: 'full',
+    style: {},
+    dataset: {},
+    classList: {
+      set: new Set(),
+      add(c) { this.set.add(c); },
+      remove(c) { this.set.delete(c); },
+      toggle(c, f) { if (f === undefined) { this.set.has(c) ? this.set.delete(c) : this.set.add(c); } else if (f) this.set.add(c); else this.set.delete(c); },
+      contains(c) { return this.set.has(c); }
+    },
+    querySelectorAll() { return []; },
+    onclick: null,
+    onchange: null
+  };
+}
+
+const els = {};
+const store = {};
+const sandbox = {
+  console,
+  Math,
+  Date,
+  Set,
+  Int8Array,
+  Float64Array,
+  JSON,
+  parseInt,
+  localStorage: {
+    getItem: k => store[k] ?? null,
+    setItem: (k, v) => { store[k] = String(v); }
+  },
+  document: {
+    getElementById(id) {
+      if (!els[id]) els[id] = makeEl(id);
+      return els[id];
+    }
+  },
+  navigator: {},
+  window: {
+    addEventListener() {}
+  }
+};
+sandbox.globalThis = sandbox;
+vm.createContext(sandbox);
+vm.runInContext(match[1], sandbox);
+
+const G = sandbox.window.PokerGTO;
+assert(G, 'window.PokerGTO not exported');
+
+const R = { '2':0,'3':1,'4':2,'5':3,'6':4,'7':5,'8':6,'9':7,'T':8,'J':9,'Q':10,'K':11,'A':12 };
+const S = { s:0, h:1, d:2, c:3 };
+const C = str => G.makeCard(R[str[0]], S[str[1]]);
+
+// 1. Exact 7-Card Hand Evaluator Tests
+console.log('Testing 7-card evaluator...');
+const royal = G.evaluateBest(['As','Ks','Qs','Js','Ts','2h','3d'].map(C));
+assert.strictEqual(royal.cat, 8);
+assert.strictEqual(royal.name, 'Royal Flush');
+
+const wheelSF = G.evaluateBest(['5h','4h','3h','2h','Ah','Kc','Qd'].map(C));
+assert.strictEqual(wheelSF.cat, 8);
+assert(royal.score > wheelSF.score);
+
+const quads = G.evaluateBest(['9s','9h','9d','9c','Ks','Ah','2d'].map(C));
+assert.strictEqual(quads.cat, 7);
+assert.strictEqual(quads.score & 0xF000, 12 << 12, 'Quads kicker must be Ace');
+
+const fh = G.evaluateBest(['Ks','Kh','Kd','Qc','Qs','Jd','Jh'].map(C));
+assert.strictEqual(fh.cat, 6);
+assert(quads.score > fh.score);
+
+const flush = G.evaluateBest(['As','Js','8s','4s','2s','Kd','Kc'].map(C));
+assert.strictEqual(flush.cat, 5);
+assert(fh.score > flush.score);
+
+const wheel = G.evaluateBest(['As','2d','3c','4h','5s','Kd','9c'].map(C));
+assert.strictEqual(wheel.cat, 4);
+const sixHi = G.evaluateBest(['6s','2d','3c','4h','5s','Kd','9c'].map(C));
+assert.strictEqual(sixHi.cat, 4);
+assert(sixHi.score > wheel.score);
+
+// 3-pair kicker edge case: AA KK QQ 2 -> Two Pair A & K with Q kicker (NOT 2!)
+const threePairs = G.evaluateBest(['As','Ah','Kd','Kc','Qs','Qh','2d'].map(C));
+const twoPairLowKicker = G.evaluateBest(['As','Ah','Kd','Kc','Js','9h','2d'].map(C));
+assert.strictEqual(threePairs.cat, 2);
+assert(threePairs.score > twoPairLowKicker.score, '3-pair board must pick 3rd pair rank as kicker');
+
+// 2. Preflop GTO Chart Monotonicity & Sum-to-100 Tests
+console.log('Testing 169-combo preflop GTO charts...');
+const RANKS = ['2','3','4','5','6','7','8','9','T','J','Q','K','A'];
+const keys169 = [];
+for (let i = 0; i < 13; i++) {
+  for (let j = 0; j < 13; j++) {
+    if (i === j) keys169.push(RANKS[i] + RANKS[j]);
+    else if (i > j) keys169.push(RANKS[i] + RANKS[j] + 's');
+    else keys169.push(RANKS[j] + RANKS[i] + 'o');
+  }
+}
+
+const rfiAvg = {};
+for (const pos of ['UTG', 'HJ', 'CO', 'BTN', 'SB']) {
+  let sumOpen = 0;
+  for (const k of keys169) {
+    const r = G.getPreflopRFI(pos, k);
+    assert.strictEqual(r.open + r.fold, 100, `RFI ${pos} ${k} must sum to 100`);
+    sumOpen += r.open;
+  }
+  rfiAvg[pos] = sumOpen / 169;
+  assert.strictEqual(G.getPreflopRFI(pos, 'AA').open, 100);
+  assert.strictEqual(G.getPreflopRFI(pos, 'AKs').open, 100);
+}
+assert(rfiAvg.UTG < rfiAvg.HJ && rfiAvg.HJ < rfiAvg.CO && rfiAvg.CO < rfiAvg.BTN,
+  `RFI frequencies must widen by position: ${JSON.stringify(rfiAvg)}`);
+assert.strictEqual(G.getPreflopRFI('UTG', '72o').open, 0, '72o must fold UTG');
+
+for (const k of keys169) {
+  const v1 = G.getPreflopVsOpen('BB', 'BTN', k);
+  assert.strictEqual(v1.raise + v1.call + v1.fold, 100, `BB vs BTN ${k} sum != 100`);
+  const v2 = G.getPreflopVs3Bet(true, k);
+  assert.strictEqual(v2.raise + v2.call + v2.fold, 100, `vs3B ${k} sum != 100`);
+  const v3 = G.getPreflopVs4Bet(k);
+  assert.strictEqual(v3.jam + v3.call + v3.fold, 100, `vs4B ${k} sum != 100`);
+}
+
+// 3. Equity Sanity Tests
+console.log('Testing Monte Carlo & River exact equity...');
+const aaVsRand = G.calcEquity([C('As'), C('Ah')], [], [{ c1: C('Ks'), c2: C('Kh'), w: 100 }], 300);
+assert(aaVsRand > 0.72 && aaVsRand < 0.92, `AA vs KK equity out of range: ${aaVsRand}`);
+
+const riverNut = G.calcEquity(
+  [C('As'), C('Ks')],
+  [C('Qs'), C('Js'), C('Ts'), C('2d'), C('3c')],
+  [{ c1: C('Ah'), c2: C('Ad'), w: 100 }, { c1: C('9s'), c2: C('8s'), w: 100 }]
+);
+assert.strictEqual(riverNut, 1.0, 'Royal flush on river must have 100% equity');
+
+// 4. Full End-to-End 200-Hand Stress Test across all 4 modes
+console.log('Running 200-hand stress test across all modes...');
+for (const m of ['full', 'preflop', 'flop', 'river']) {
+  els['modeSelect'].value = m;
+  els['modeSelect'].onchange({ target: { value: m } });
+  for (let h = 0; h < 50; h++) {
+    G.newHand();
+    let steps = 0;
+    while (!G.getState().over && steps < 25) {
+      const sol = G.getSolution();
+      assert(sol && sol.actions.length >= 2, 'Solver must return at least 2 actions');
+      const fSum = Object.values(sol.freqs).reduce((a, b) => a + b, 0);
+      assert.strictEqual(fSum, 100, `Solver freqs must sum to 100, got ${fSum}`);
+      assert(!Number.isNaN(sol.eq) && sol.eq >= 0 && sol.eq <= 1, `Invalid equity ${sol.eq}`);
+      // Pick top-frequency GTO action (or mix occasionally)
+      const pick = sol.actions.reduce((best, a) => (sol.freqs[a.id] > sol.freqs[best.id] ? a : best), sol.actions[0]);
+      G.handleHeroAction(pick.id);
+      const st = G.getState();
+      assert(st.heroStack >= -0.01 && st.villainStack >= -0.01, `Negative stack: ${st.heroStack}, ${st.villainStack}`);
+      assert(st.pot > 0 && !Number.isNaN(st.pot), `Invalid pot: ${st.pot}`);
+      steps++;
+    }
+    assert(G.getState().over, `Hand failed to terminate in mode=${m} after ${steps} steps`);
+  }
+}
+
+console.log('ALL POKER GTO & PWA TESTS PASSED!');
