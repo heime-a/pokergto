@@ -31,6 +31,7 @@
     --err-orange: #f97316;
     --blunder-red: #ef4444;
     --fold-slate: #475569;
+    --fs: 1;
   }
 
   * {
@@ -64,7 +65,7 @@
   /* Portrait / Squareish Foldable Mode */
   @media (orientation: portrait), (max-aspect-ratio: 11/10) {
     .app-shell {
-      grid-template-rows: 40px 1fr auto auto;
+      grid-template-rows: minmax(40px, auto) 1fr auto auto;
       grid-template-columns: 1fr;
     }
     .coach-panel {
@@ -72,15 +73,15 @@
       grid-template-columns: 1fr 1fr;
       gap: 6px;
       min-height: 116px;
-      max-height: 29dvh;
+      max-height: 36dvh;
     }
   }
 
   /* Landscape Foldable Mode */
   @media (orientation: landscape) and (min-aspect-ratio: 11/10) {
     .app-shell {
-      grid-template-rows: 40px 1fr auto;
-      grid-template-columns: 1fr 290px;
+      grid-template-rows: minmax(40px, auto) 1fr auto;
+      grid-template-columns: 1fr clamp(260px, calc(290px * var(--fs)), 410px);
     }
     .top-bar {
       grid-column: 1 / -1;
@@ -109,6 +110,7 @@
 
   /* Top Bar */
   .top-bar {
+    position: relative;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -116,8 +118,8 @@
     background: var(--panel-bg);
     border: 1px solid var(--panel-border);
     border-radius: 8px;
-    padding: 0 8px;
-    font-size: 12px;
+    padding: 4px 8px;
+    font-size: calc(12px * min(var(--fs), 1.3));
     min-width: 0;
   }
   .top-title {
@@ -135,7 +137,7 @@
     border: 1px solid #334155;
     border-radius: 6px;
     padding: 3px 6px;
-    font-size: 11px;
+    font-size: calc(11px * min(var(--fs), 1.3));
     font-weight: 600;
     outline: none;
     cursor: pointer;
@@ -143,14 +145,14 @@
   .top-right {
     display: flex;
     align-items: center;
-    gap: 5px;
+    gap: 4px;
     min-width: 0;
   }
   .stats-pill {
     background: #1e293b;
     padding: 3px 7px;
     border-radius: 6px;
-    font-size: 11px;
+    font-size: calc(11px * min(var(--fs), 1.3));
     color: #cbd5e1;
     white-space: nowrap;
     overflow: hidden;
@@ -164,8 +166,8 @@
     color: #e2e8f0;
     border: 1px solid #334155;
     border-radius: 6px;
-    padding: 4px 8px;
-    font-size: 11px;
+    padding: 4px 7px;
+    font-size: calc(11px * min(var(--fs), 1.3));
     font-weight: 700;
     cursor: pointer;
     white-space: nowrap;
@@ -182,12 +184,90 @@
     font-weight: 800;
     border: none;
     border-radius: 6px;
-    padding: 5px 9px;
-    font-size: 11px;
+    padding: 5px 8px;
+    font-size: calc(11px * min(var(--fs), 1.3));
     cursor: pointer;
     white-space: nowrap;
   }
   .deal-btn-top:active { transform: scale(0.96); }
+
+  /* Font Size Popover */
+  .font-popover {
+    position: fixed;
+    top: calc(max(6px, env(safe-area-inset-top)) + 48px);
+    right: max(8px, env(safe-area-inset-right));
+    z-index: 60;
+    width: min(92vw, 276px);
+    background: var(--panel-bg);
+    border: 1px solid #334155;
+    border-radius: 12px;
+    padding: 10px 12px;
+    box-shadow: 0 16px 38px rgba(0, 0, 0, 0.72);
+    display: none;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .font-popover.open { display: flex; }
+  .font-pop-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 12px;
+    font-weight: 800;
+    color: var(--rail-gold);
+  }
+  .font-pop-val {
+    background: #1e293b;
+    color: #f8fafc;
+    padding: 2px 7px;
+    border-radius: 5px;
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+  }
+  .font-pop-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .font-step-btn {
+    background: #1e293b;
+    color: #f8fafc;
+    border: 1px solid #334155;
+    border-radius: 7px;
+    width: 34px;
+    height: 32px;
+    font-size: 13px;
+    font-weight: 800;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  .font-step-btn:active { transform: scale(0.94); }
+  .font-slider {
+    flex: 1;
+    accent-color: var(--rail-gold);
+    cursor: pointer;
+    height: 22px;
+  }
+  .font-presets {
+    display: flex;
+    gap: 4px;
+  }
+  .font-preset-btn {
+    flex: 1;
+    background: #0f172a;
+    color: #cbd5e1;
+    border: 1px solid #334155;
+    border-radius: 6px;
+    padding: 4px 2px;
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .font-preset-btn.active {
+    background: var(--rail-gold);
+    color: #090d16;
+    border-color: var(--rail-gold);
+  }
 
   /* Poker Felt Table */
   .table-area {
@@ -227,8 +307,8 @@
     border-radius: 10px;
     padding: 5px 9px;
     min-width: 132px;
-    max-width: 190px;
-    font-size: 11px;
+    max-width: 240px;
+    font-size: calc(11px * var(--fs));
     box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35);
     transition: border-color 0.2s, box-shadow 0.2s;
   }
@@ -251,7 +331,7 @@
     background: var(--rail-gold);
     color: #090d16;
     font-weight: 800;
-    font-size: 10px;
+    font-size: calc(10px * var(--fs));
     padding: 1px 5px;
     border-radius: 4px;
     margin-right: 4px;
@@ -269,12 +349,12 @@
     justify-content: space-between;
     align-items: center;
     gap: 6px;
-    font-size: 10px;
+    font-size: calc(10px * var(--fs));
     color: var(--text-muted);
   }
   .action-tag {
     font-weight: 700;
-    font-size: 10px;
+    font-size: calc(10px * var(--fs));
     padding: 1px 5px;
     border-radius: 4px;
     background: rgba(51, 65, 85, 0.8);
@@ -293,8 +373,8 @@
   }
   .card {
     position: relative;
-    width: 44px;
-    height: 62px;
+    width: calc(44px * (0.72 + 0.28 * var(--fs)));
+    height: calc(62px * (0.72 + 0.28 * var(--fs)));
     border-radius: 7px;
     background: #f8fafc;
     border: 1.5px solid #cbd5e1;
@@ -308,28 +388,28 @@
     transition: transform 0.18s ease, opacity 0.18s ease;
   }
   .card.card-sm {
-    width: 36px;
-    height: 50px;
+    width: calc(36px * (0.72 + 0.28 * var(--fs)));
+    height: calc(50px * (0.72 + 0.28 * var(--fs)));
     border-radius: 6px;
   }
   .card.card-hero {
-    width: 50px;
-    height: 70px;
+    width: calc(50px * (0.72 + 0.28 * var(--fs)));
+    height: calc(70px * (0.72 + 0.28 * var(--fs)));
     border-width: 2px;
     border-color: #e2e8f0;
   }
   .card .rank {
-    font-size: 18px;
+    font-size: calc(18px * (0.68 + 0.32 * var(--fs)));
     letter-spacing: -0.5px;
   }
   .card .suit {
-    font-size: 17px;
+    font-size: calc(17px * (0.68 + 0.32 * var(--fs)));
     margin-top: 1px;
   }
-  .card.card-sm .rank { font-size: 14px; }
-  .card.card-sm .suit { font-size: 14px; }
-  .card.card-hero .rank { font-size: 21px; }
-  .card.card-hero .suit { font-size: 20px; }
+  .card.card-sm .rank { font-size: calc(14px * (0.68 + 0.32 * var(--fs))); }
+  .card.card-sm .suit { font-size: calc(14px * (0.68 + 0.32 * var(--fs))); }
+  .card.card-hero .rank { font-size: calc(21px * (0.68 + 0.32 * var(--fs))); }
+  .card.card-hero .suit { font-size: calc(20px * (0.68 + 0.32 * var(--fs))); }
 
   .card.suit-s { color: var(--spade); }
   .card.suit-h { color: var(--heart); }
@@ -388,7 +468,7 @@
     color: #fde68a;
     border-radius: 999px;
     padding: 3px 10px;
-    font-size: 12px;
+    font-size: calc(12px * var(--fs));
     font-weight: 800;
     font-variant-numeric: tabular-nums;
   }
@@ -398,7 +478,7 @@
     color: #cbd5e1;
     border-radius: 999px;
     padding: 2px 8px;
-    font-size: 10px;
+    font-size: calc(10px * var(--fs));
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.4px;
@@ -413,7 +493,7 @@
     min-height: 20px;
     padding: 2px 10px;
     border-radius: 999px;
-    font-size: 11px;
+    font-size: calc(11px * var(--fs));
     font-weight: 700;
     text-align: center;
     color: #e2e8f0;
@@ -445,7 +525,9 @@
     display: flex;
     flex-direction: column;
     gap: 5px;
-    overflow: hidden;
+    overflow-x: hidden;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
     min-width: 0;
   }
   .coach-header {
@@ -453,19 +535,20 @@
     align-items: center;
     justify-content: space-between;
     gap: 6px;
-    font-size: 10px;
+    font-size: calc(10px * var(--fs));
     font-weight: 800;
     text-transform: uppercase;
     letter-spacing: 0.5px;
     color: var(--text-muted);
   }
   .grade-badge {
-    font-size: 10px;
+    font-size: calc(10px * var(--fs));
     font-weight: 800;
     padding: 2px 6px;
     border-radius: 5px;
     text-transform: uppercase;
     letter-spacing: 0.3px;
+    white-space: nowrap;
   }
   .grade-badge.optimal { background: rgba(16, 185, 129, 0.2); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.45); }
   .grade-badge.mixed { background: rgba(245, 158, 11, 0.2); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.45); }
@@ -476,6 +559,7 @@
   .freq-bar {
     width: 100%;
     height: 11px;
+    flex-shrink: 0;
     border-radius: 6px;
     background: #1e293b;
     overflow: hidden;
@@ -495,7 +579,7 @@
     display: flex;
     flex-wrap: wrap;
     gap: 4px 8px;
-    font-size: 10px;
+    font-size: calc(10px * var(--fs));
     color: #e2e8f0;
     font-variant-numeric: tabular-nums;
   }
@@ -516,13 +600,9 @@
     display: inline-block;
   }
   .coach-reason {
-    font-size: 11px;
+    font-size: calc(11px * var(--fs));
     line-height: 1.32;
     color: #cbd5e1;
-    overflow: hidden;
-    display: -webkit-box;
-    -webkit-line-clamp: 4;
-    -webkit-box-orient: vertical;
   }
 
   /* Telemetry Card */
@@ -530,18 +610,26 @@
     display: flex;
     justify-content: space-between;
     align-items: baseline;
-    font-size: 11px;
+    font-size: calc(11px * var(--fs));
     font-variant-numeric: tabular-nums;
+  }
+  .draw-label {
+    color: #cbd5e1;
+    font-size: calc(10px * var(--fs));
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .eq-val {
     font-weight: 800;
-    font-size: 13px;
+    font-size: calc(13px * var(--fs));
     color: #34d399;
   }
   .eq-meter {
     position: relative;
     width: 100%;
     height: 9px;
+    flex-shrink: 0;
     border-radius: 5px;
     background: #1e293b;
     overflow: visible;
@@ -565,7 +653,7 @@
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 4px;
-    font-size: 10px;
+    font-size: calc(10px * var(--fs));
   }
   .kv-box {
     background: #0f172a;
@@ -580,7 +668,7 @@
   .kv-box span:first-child { color: var(--text-muted); }
   .kv-box span:last-child { color: #f8fafc; font-weight: 700; font-variant-numeric: tabular-nums; }
   .history-strip {
-    font-size: 10px;
+    font-size: calc(10px * var(--fs));
     color: #94a3b8;
     white-space: nowrap;
     overflow: hidden;
@@ -604,6 +692,7 @@
   .action-btn {
     flex: 1;
     min-height: 44px;
+    padding: 4px 2px;
     border: 1px solid transparent;
     border-radius: 8px;
     display: flex;
@@ -618,15 +707,15 @@
   }
   .action-btn:active { transform: scale(0.96); }
   .action-btn:disabled { opacity: 0.45; cursor: not-allowed; }
-  .action-btn .act-label { font-size: 13px; line-height: 1.1; }
-  .action-btn .act-sub { font-size: 10px; font-weight: 600; opacity: 0.88; font-variant-numeric: tabular-nums; }
+  .action-btn .act-label { font-size: calc(13px * var(--fs)); line-height: 1.1; }
+  .action-btn .act-sub { font-size: calc(10px * var(--fs)); font-weight: 600; opacity: 0.88; font-variant-numeric: tabular-nums; }
 
   .btn-fold { background: #334155; border-color: #475569; }
   .btn-check, .btn-call { background: #059669; border-color: #10b981; }
   .btn-bet33, .btn-open { background: #d97706; border-color: #f59e0b; color: #090d16; }
   .btn-bet66, .btn-raise { background: #ea580c; border-color: #fb923c; }
   .btn-bet100, .btn-jam { background: #dc2626; border-color: #f87171; }
-  .btn-next { background: var(--rail-gold); border-color: #fde68a; color: #090d16; font-size: 14px; }
+  .btn-next { background: var(--rail-gold); border-color: #fde68a; color: #090d16; font-size: calc(14px * var(--fs)); }
 
   /* 13x13 GTO Range Matrix Modal */
   .modal-backdrop {
@@ -744,6 +833,7 @@
     </div>
     <div class="top-right">
       <div id="statsPill" class="stats-pill" title="Session GTO Accuracy & EV Loss">Acc: <b>--</b> · #0</div>
+      <button id="fontBtn" class="icon-btn" title="Adjust Text Size (Aa)" aria-expanded="false" aria-controls="fontPopover">Aa</button>
       <button id="hintBtn" class="icon-btn" title="Toggle GTO Strategy Hint">Hint</button>
       <button id="rangeBtn" class="icon-btn" title="13×13 Preflop GTO Range Chart">Grid</button>
       <button id="newHandBtn" class="deal-btn-top">Deal</button>
@@ -814,7 +904,7 @@
         <span id="evLossPill" style="color:#94a3b8;font-variant-numeric:tabular-nums;">EV: 0.00 bb</span>
       </div>
       <div class="eq-row">
-        <span id="drawLabel" style="color:#cbd5e1;font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Equity vs Range</span>
+        <span id="drawLabel" class="draw-label">Equity vs Range</span>
         <span id="eqVal" class="eq-val">--%</span>
       </div>
       <div class="eq-meter">
@@ -831,6 +921,26 @@
 
   <!-- Action Dock -->
   <footer id="actionDock" class="action-dock"></footer>
+</div>
+
+<!-- Font Size Adjuster Popover -->
+<div id="fontPopover" class="font-popover" role="dialog" aria-label="Text Size">
+  <div class="font-pop-head">
+    <span>Text Size</span>
+    <span id="fontScaleVal" class="font-pop-val">100%</span>
+  </div>
+  <div class="font-pop-row">
+    <button id="fontDecBtn" class="font-step-btn" title="Decrease font size">A−</button>
+    <input id="fontSlider" class="font-slider" type="range" min="80" max="160" step="5" value="100" aria-label="Text size percentage" />
+    <button id="fontIncBtn" class="font-step-btn" title="Increase font size">A+</button>
+  </div>
+  <div id="fontPresets" class="font-presets">
+    <button class="font-preset-btn" data-scale="0.85">S</button>
+    <button class="font-preset-btn active" data-scale="1">M</button>
+    <button class="font-preset-btn" data-scale="1.2">L</button>
+    <button class="font-preset-btn" data-scale="1.4">XL</button>
+    <button class="font-preset-btn" data-scale="1.6">XXL</button>
+  </div>
 </div>
 
 <!-- 13x13 GTO Preflop Range Matrix Modal -->
@@ -2492,11 +2602,70 @@
     $('rangeSummary').textContent = `VPIP ${playPct}% · Raise ${raisePct}%`;
   }
 
+  // Font Size Controller (persisted in localStorage)
+  const FONT_KEY = 'pokergto_font_scale_v1';
+  let fontScale = 1.0;
+
+  function loadFontScale() {
+    try {
+      const v = parseFloat(localStorage.getItem(FONT_KEY));
+      if (!Number.isNaN(v) && v >= 0.8 && v <= 1.6) return v;
+    } catch (_) {}
+    return 1.0;
+  }
+
+  function setFontScale(nextScale) {
+    const clamped = Math.round(Math.max(0.8, Math.min(1.6, Number(nextScale) || 1.0)) * 20) / 20;
+    fontScale = clamped;
+    if (document.documentElement && document.documentElement.style && document.documentElement.style.setProperty) {
+      document.documentElement.style.setProperty('--fs', String(clamped));
+    }
+    const pct = Math.round(clamped * 100);
+    if ($('fontScaleVal')) $('fontScaleVal').textContent = `${pct}%`;
+    if ($('fontSlider')) $('fontSlider').value = String(pct);
+    if ($('fontPresets') && $('fontPresets').querySelectorAll) {
+      $('fontPresets').querySelectorAll('.font-preset-btn').forEach(btn => {
+        const s = parseFloat(btn.dataset.scale);
+        btn.classList.toggle('active', Math.abs(s - clamped) < 0.01);
+      });
+    }
+    try { localStorage.setItem(FONT_KEY, String(clamped)); } catch (_) {}
+    return clamped;
+  }
+
+  function toggleFontPopover(forceOpen) {
+    const pop = $('fontPopover');
+    const btn = $('fontBtn');
+    const open = forceOpen !== undefined ? forceOpen : !pop.classList.contains('open');
+    pop.classList.toggle('open', open);
+    btn.classList.toggle('active', open);
+    if (btn.setAttribute) btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+  }
+
   // Event Wiring
   $('newHandBtn').onclick = () => newHand();
   $('hintBtn').onclick = () => { showHint = !showHint; render(); };
   $('modeSelect').onchange = e => { mode = e.target.value; newHand(); };
+  $('fontBtn').onclick = e => { if (e && e.stopPropagation) e.stopPropagation(); toggleFontPopover(); };
+  $('fontDecBtn').onclick = () => setFontScale(fontScale - 0.05);
+  $('fontIncBtn').onclick = () => setFontScale(fontScale + 0.05);
+  $('fontSlider').oninput = e => setFontScale(parseInt(e.target.value, 10) / 100);
+  if ($('fontPresets') && $('fontPresets').querySelectorAll) {
+    $('fontPresets').querySelectorAll('.font-preset-btn').forEach(btn => {
+      btn.onclick = () => setFontScale(parseFloat(btn.dataset.scale));
+    });
+  }
+  if (document.addEventListener) {
+    document.addEventListener('click', e => {
+      const pop = $('fontPopover');
+      const btn = $('fontBtn');
+      if (pop.classList.contains('open') && (!pop.contains || !pop.contains(e.target)) && e.target !== btn) {
+        toggleFontPopover(false);
+      }
+    });
+  }
   $('rangeBtn').onclick = () => {
+    toggleFontPopover(false);
     if (state) {
       if (state.preflopRaises === 0 && ['UTG','HJ','CO','BTN','SB'].includes(state.heroPos)) activeRangeTab = state.heroPos;
       else if (state.heroPos === 'BB') activeRangeTab = 'BB_BTN';
@@ -2513,10 +2682,17 @@
 
   // Keyboard shortcuts
   window.addEventListener('keydown', e => {
+    if ($('fontPopover').classList.contains('open') && e.key === 'Escape') {
+      toggleFontPopover(false);
+      return;
+    }
     if ($('rangeModalBackdrop').classList.contains('open')) {
       if (e.key === 'Escape') $('rangeModalBackdrop').classList.remove('open');
       return;
     }
+    if (e.key === '-' || e.key === '_') { setFontScale(fontScale - 0.05); return; }
+    if (e.key === '=' || e.key === '+') { setFontScale(fontScale + 0.05); return; }
+    if (e.key === '0') { setFontScale(1.0); return; }
     if (state && state.over && (e.key === ' ' || e.key === 'Enter')) {
       e.preventDefault();
       newHand();
@@ -2550,6 +2726,8 @@
     gradeDecision,
     newHand,
     handleHeroAction,
+    setFontScale,
+    getFontScale: () => fontScale,
     getState: () => state,
     getSolution: () => currentSol
   };
@@ -2561,7 +2739,8 @@
     });
   }
 
-  // Boot first hand
+  // Apply saved font scale and boot first hand
+  setFontScale(loadFontScale());
   newHand();
 })();
 </script>

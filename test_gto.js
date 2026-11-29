@@ -42,6 +42,7 @@ function makeEl(id) {
 
 const els = {};
 const store = {};
+const cssVars = {};
 const sandbox = {
   console,
   Math,
@@ -51,15 +52,23 @@ const sandbox = {
   Float64Array,
   JSON,
   parseInt,
+  parseFloat,
+  Number,
   localStorage: {
     getItem: k => store[k] ?? null,
     setItem: (k, v) => { store[k] = String(v); }
   },
   document: {
+    documentElement: {
+      style: {
+        setProperty(k, v) { cssVars[k] = v; }
+      }
+    },
     getElementById(id) {
       if (!els[id]) els[id] = makeEl(id);
       return els[id];
-    }
+    },
+    addEventListener() {}
   },
   navigator: {},
   window: {
@@ -185,5 +194,21 @@ for (const m of ['full', 'preflop', 'flop', 'river']) {
     assert(G.getState().over, `Hand failed to terminate in mode=${m} after ${steps} steps`);
   }
 }
+
+// 5. Font Size Controller Tests
+console.log('Testing font size adjuster & persistence...');
+assert.strictEqual(G.getFontScale(), 1.0);
+assert.strictEqual(G.setFontScale(1.35), 1.35);
+assert.strictEqual(cssVars['--fs'], '1.35');
+assert.strictEqual(els['fontScaleVal'].textContent, '135%');
+assert.strictEqual(store['pokergto_font_scale_v1'], '1.35');
+assert.strictEqual(G.setFontScale(3.0), 1.6, 'Should clamp max font scale to 1.6');
+assert.strictEqual(G.setFontScale(0.2), 0.8, 'Should clamp min font scale to 0.8');
+els['fontIncBtn'].onclick();
+assert.strictEqual(G.getFontScale(), 0.85, 'A+ button should step by +0.05');
+els['fontDecBtn'].onclick();
+assert.strictEqual(G.getFontScale(), 0.8, 'A- button should step by -0.05');
+els['fontSlider'].oninput({ target: { value: '125' } });
+assert.strictEqual(G.getFontScale(), 1.25, 'Slider should set exact scale');
 
 console.log('ALL POKER GTO & PWA TESTS PASSED!');
