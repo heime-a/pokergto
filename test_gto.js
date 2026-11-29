@@ -157,10 +157,18 @@ for (const k of keys169) {
   assert.strictEqual(v3.jam + v3.call + v3.fold, 100, `vs4B ${k} sum != 100`);
 }
 
-// 3. Equity Sanity Tests
-console.log('Testing Monte Carlo & River exact equity...');
-const aaVsRand = G.calcEquity([C('As'), C('Ah')], [], [{ c1: C('Ks'), c2: C('Kh'), w: 100 }], 300);
-assert(aaVsRand > 0.72 && aaVsRand < 0.92, `AA vs KK equity out of range: ${aaVsRand}`);
+// 3. Equity Sanity Tests (Heads-Up + Multi-Way)
+console.log('Testing Monte Carlo, Multi-Way & River exact equity...');
+const aaVsKK = G.calcEquity([C('As'), C('Ah')], [], [{ c1: C('Ks'), c2: C('Kh'), w: 100 }], 400);
+assert(aaVsKK > 0.72 && aaVsKK < 0.92, `AA vs KK equity out of range: ${aaVsKK}`);
+
+const aa3Way = G.calcMultiwayEquity(
+  [C('As'), C('Ah')],
+  [],
+  [[{ c1: C('Ks'), c2: C('Kh'), w: 100 }], [{ c1: C('Qs'), c2: C('Qh'), w: 100 }]],
+  450
+);
+assert(aa3Way > 0.55 && aa3Way < aaVsKK, `AA 3-way (${aa3Way}) should be lower than HU (${aaVsKK}) and >55%`);
 
 const riverNut = G.calcEquity(
   [C('As'), C('Ks')],
@@ -169,29 +177,56 @@ const riverNut = G.calcEquity(
 );
 assert.strictEqual(riverNut, 1.0, 'Royal flush on river must have 100% equity');
 
-// 4. Full End-to-End 200-Hand Stress Test across all 4 modes
-console.log('Running 200-hand stress test across all modes...');
-for (const m of ['full', 'preflop', 'flop', 'river']) {
-  els['modeSelect'].value = m;
-  els['modeSelect'].onchange({ target: { value: m } });
-  for (let h = 0; h < 50; h++) {
-    G.newHand();
-    let steps = 0;
-    while (!G.getState().over && steps < 25) {
-      const sol = G.getSolution();
-      assert(sol && sol.actions.length >= 2, 'Solver must return at least 2 actions');
-      const fSum = Object.values(sol.freqs).reduce((a, b) => a + b, 0);
-      assert.strictEqual(fSum, 100, `Solver freqs must sum to 100, got ${fSum}`);
-      assert(!Number.isNaN(sol.eq) && sol.eq >= 0 && sol.eq <= 1, `Invalid equity ${sol.eq}`);
-      // Pick top-frequency GTO action (or mix occasionally)
-      const pick = sol.actions.reduce((best, a) => (sol.freqs[a.id] > sol.freqs[best.id] ? a : best), sol.actions[0]);
-      G.handleHeroAction(pick.id);
-      const st = G.getState();
-      assert(st.heroStack >= -0.01 && st.villainStack >= -0.01, `Negative stack: ${st.heroStack}, ${st.villainStack}`);
-      assert(st.pot > 0 && !Number.isNaN(st.pot), `Invalid pot: ${st.pot}`);
-      steps++;
+// 3b. Multi-Way Side-Pot Calculation Test
+console.log('Testing multi-way side-pot splits...');
+// P0 (short all-in 20bb) has Royal Flush; P1 (100bb) has Trip Aces; P2 (100bb) has Pair of Kings
+const spBoard = ['Qs','Js','Ts','2d','3c'].map(C);
+const spPlayers = [
+  { idx: 0, folded: false, totalCommit: 20, cards: ['As','Ks'].map(C) },
+  { idx: 1, folded: false, totalCommit: 100, cards: ['Ah','Ad'].map(C) },
+  { idx: 2, folded: false, totalCommit: 100, cards: ['Kh','Kd'].map(C) }
+];
+const spRes = G.computePots(spPlayers, spBoard);
+// Main pot = 20*3 = 60 -> P0; Side pot = 80*2 = 160 -> P1
+assert.strictEqual(spRes.awards[0], 60, `Expected P0 main pot 60, got ${spRes.awards[0]}`);
+assert.strictEqual(spRes.awards[1], 160, `Expected P1 side pot 160, got ${spRes.awards[1]}`);
+assert.strictEqual(spRes.awards[2], 0, `Expected P2 0, got ${spRes.awards[2]}`);
+
+// 4. Full End-to-End Multi-Way Stress Test across 2P, 3P, 6P and all 4 modes
+console.log('Running multi-way stress test across 2P / 3P / 6P and all modes...');
+for (const seats of [2, 3, 6]) {
+  assert.strictEqual(G.setSeatCount(seats), seats);
+  assert.strictEqual(G.getSeatCount(), seats);
+  for (const m of ['full', 'preflop', 'flop', 'river']) {
+    els['modeSelect'].value = m;
+    els['modeSelect'].onchange({ target: { value: m } });
+    for (let h = 0; h < 25; h++) {
+      G.newHand();
+      let steps = 0;
+      // Verify no duplicate cards dealt across all players + board
+      const initSt = G.getState();
+      const dealt = new Set();
+      for (const p of initSt.players) {
+        for (const c of p.cards) { assert(!dealt.has(c), 'Duplicate player card'); dealt.add(c); }
+      }
+      for (const c of initSt.board) { assert(!dealt.has(c), 'Duplicate board card'); dealt.add(c); }
+
+      while (!G.getState().over && steps < 30) {
+        const sol = G.getSolution();
+        assert(sol && sol.actions.length >= 2, 'Solver must return at least 2 actions');
+        const fSum = Object.values(sol.freqs).reduce((a, b) => a + b, 0);
+        assert.strictEqual(fSum, 100, `Solver freqs must sum to 100, got ${fSum}`);
+        assert(!Number.isNaN(sol.eq) && sol.eq >= 0 && sol.eq <= 1, `Invalid equity ${sol.eq}`);
+        const pick = sol.actions.reduce((best, a) => (sol.freqs[a.id] > sol.freqs[best.id] ? a : best), sol.actions[0]);
+        G.handleHeroAction(pick.id);
+        const st = G.getState();
+        const totalChips = Math.round((st.players.reduce((a, p) => a + p.stack, 0) + st.pot) * 10) / 10;
+        assert(Math.abs(totalChips - seats * 100) < 0.25, `Chip conservation broken (${seats}P ${m}): got ${totalChips}, expected ${seats * 100}`);
+        for (const p of st.players) assert(p.stack >= -0.01, `Negative stack on seat ${p.pos}: ${p.stack}`);
+        steps++;
+      }
+      assert(G.getState().over, `Hand failed to terminate in ${seats}P mode=${m} after ${steps} steps`);
     }
-    assert(G.getState().over, `Hand failed to terminate in mode=${m} after ${steps} steps`);
   }
 }
 

@@ -293,6 +293,89 @@
   }
 
   /* Villain & Hero Zones */
+  .villains-zone {
+    position: relative;
+    z-index: 2;
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .villains-row {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    width: 100%;
+  }
+  .villains-row.flank {
+    justify-content: space-between;
+    padding: 0 2px;
+  }
+  .v-seat {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    background: rgba(15, 23, 42, 0.9);
+    border: 1px solid #334155;
+    border-radius: 9px;
+    padding: 3px 6px;
+    min-width: 0;
+    flex: 0 1 auto;
+    max-width: 33%;
+    font-size: calc(10px * min(var(--fs), 1.35));
+    box-shadow: 0 2px 7px rgba(0, 0, 0, 0.32);
+    transition: opacity 0.2s, border-color 0.2s, box-shadow 0.2s;
+  }
+  .v-seat.cols-2 {
+    max-width: 48%;
+    padding: 4px 8px;
+  }
+  .v-seat.folded {
+    opacity: 0.34;
+    border-color: #1e293b;
+  }
+  .v-seat.active-turn {
+    border-color: var(--rail-gold);
+    box-shadow: 0 0 10px rgba(245, 158, 11, 0.45);
+  }
+  .v-seat.winner {
+    border-color: var(--opt-green);
+    box-shadow: 0 0 12px rgba(16, 185, 129, 0.6);
+  }
+  .v-info {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+  .v-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .v-cards {
+    display: flex;
+    gap: 2px;
+    flex-shrink: 0;
+  }
+  .card.card-xs {
+    width: calc(23px * (0.76 + 0.24 * min(var(--fs), 1.35)));
+    height: calc(32px * (0.76 + 0.24 * min(var(--fs), 1.35)));
+    border-radius: 4px;
+    border-width: 1px;
+  }
+  .card.card-xs .rank { font-size: calc(10px * (0.74 + 0.26 * min(var(--fs), 1.35))); }
+  .card.card-xs .suit { font-size: calc(9px * (0.74 + 0.26 * min(var(--fs), 1.35))); margin-top: 0; }
+  .card.card-xs.card-back::after { font-size: 10px; }
+  .way-pill {
+    background: rgba(245, 158, 11, 0.18);
+    border: 1px solid rgba(245, 158, 11, 0.45);
+    color: #fcd34d;
+  }
   .seat-row {
     position: relative;
     z-index: 2;
@@ -824,6 +907,11 @@
   <header class="top-bar">
     <div class="top-title">
       <span>♠ GTO</span><span class="hide-xs">HOLD'EM</span>
+      <select id="seatsSelect" class="mode-select" aria-label="Players at Table" title="Players at Table (Heads-Up, 3-Max, 6-Max)">
+        <option value="2">2P</option>
+        <option value="3">3P</option>
+        <option value="6" selected>6P</option>
+      </select>
       <select id="modeSelect" class="mode-select" aria-label="Training Mode">
         <option value="full">Full Hand</option>
         <option value="preflop">Preflop</option>
@@ -842,25 +930,14 @@
 
   <!-- Poker Felt Table -->
   <main class="table-area">
-    <!-- Villain Seat -->
-    <div class="seat-row">
-      <div id="villainBadge" class="player-badge">
-        <div class="badge-top">
-          <span><span id="villainPos" class="pos-chip vill">BB</span>Villain</span>
-          <span id="villainStack" class="stack-val">100.0 BB</span>
-        </div>
-        <div class="badge-sub">
-          <span id="villainInfo">GTO Bot · 100bb</span>
-          <span id="villainAction" class="action-tag">Waiting</span>
-        </div>
-      </div>
-      <div id="villainCards" class="cards-row"></div>
-    </div>
+    <!-- Villain Seat(s) -->
+    <div id="villainsZone" class="villains-zone"></div>
 
     <!-- Community Board & Pot -->
     <div class="board-center">
       <div class="pot-bar">
         <span id="streetPill" class="meta-pill">PREFLOP</span>
+        <span id="wayPill" class="meta-pill way-pill">6-MAX</span>
         <span id="potPill" class="pot-pill">POT: 1.5 BB</span>
         <span id="sprPill" class="meta-pill">SPR 65.7</span>
       </div>
@@ -1462,19 +1539,26 @@
     };
   }
 
-  function calcEquity(hero, board, villainCombos, iterations = 360) {
-    if (!villainCombos || villainCombos.length === 0) return 0.5;
-    const dead = new Set([...hero, ...board]);
-    const valid = villainCombos.filter(v => !dead.has(v.c1) && !dead.has(v.c2));
-    if (valid.length === 0) return 0.5;
+  function calcMultiwayEquity(hero, board, opponentRanges, iterations = 360) {
+    const validRanges = (opponentRanges || [])
+      .map(rng => {
+        if (!rng || !rng.length) return null;
+        const dead = new Set([...hero, ...board]);
+        const valid = rng.filter(v => !dead.has(v.c1) && !dead.has(v.c2));
+        if (!valid.length) return null;
+        const cdf = new Float64Array(valid.length);
+        let tot = 0;
+        for (let i = 0; i < valid.length; i++) { tot += valid[i].w; cdf[i] = tot; }
+        return { valid, cdf, tot };
+      })
+      .filter(Boolean);
 
-    // Build prefix weight sums for O(log N) weighted sampling
-    const cdf = new Float64Array(valid.length);
-    let tot = 0;
-    for (let i = 0; i < valid.length; i++) { tot += valid[i].w; cdf[i] = tot; }
+    const numOpps = validRanges.length;
+    if (numOpps === 0) return 1.0;
 
-    // On river, exact enumeration over valid villain combos (super fast!)
-    if (board.length === 5) {
+    // River heads-up: exact enumeration over valid villain combos (100% deterministic & fast)
+    if (numOpps === 1 && board.length === 5) {
+      const { valid } = validRanges[0];
       const heroScore = evaluateBest([...hero, ...board]).score;
       let winW = 0, tieW = 0, sumW = 0;
       const vCards = [0, 0, board[0], board[1], board[2], board[3], board[4]];
@@ -1489,52 +1573,95 @@
       return sumW > 0 ? (winW + 0.5 * tieW) / sumW : 0.5;
     }
 
-    // Remaining deck excluding hero & board
+    // Precompute base bitmask (lo: 0..31, hi: 32..51) for hero + board
+    let baseLo = 0, baseHi = 0;
+    const markBase = c => { if (c < 32) baseLo |= (1 << c); else baseHi |= (1 << (c - 32)); };
+    markBase(hero[0]); markBase(hero[1]);
+    for (let i = 0; i < board.length; i++) markBase(board[i]);
+
     const rem = [];
-    for (let c = 0; c < 52; c++) if (!dead.has(c)) rem.push(c);
+    for (let c = 0; c < 52; c++) {
+      const used = c < 32 ? (baseLo & (1 << c)) !== 0 : (baseHi & (1 << (c - 32))) !== 0;
+      if (!used) rem.push(c);
+    }
     const need = 5 - board.length;
     const hBuf = new Array(7);
+    const oppCards = Array.from({ length: numOpps }, () => [0, 0]);
     const vBuf = new Array(7);
     hBuf[0] = hero[0]; hBuf[1] = hero[1];
     for (let i = 0; i < board.length; i++) { hBuf[2 + i] = board[i]; vBuf[2 + i] = board[i]; }
 
-    let wins = 0, ties = 0;
-    for (let it = 0; it < iterations; it++) {
-      // Binary search weighted villain combo
-      const r = Math.random() * tot;
-      let lo = 0, hi = valid.length - 1;
-      while (lo < hi) {
-        const mid = (lo + hi) >> 1;
-        if (cdf[mid] < r) lo = mid + 1;
-        else hi = mid;
-      }
-      const vc = valid[lo];
-      vBuf[0] = vc.c1; vBuf[1] = vc.c2;
+    let equitySum = 0;
+    let validIters = 0;
 
-      // Sample `need` distinct cards from rem excluding vc.c1 & vc.c2
-      const picked = [];
-      let guard = 0;
-      while (picked.length < need && guard < 40) {
-        guard++;
-        const cand = rem[(Math.random() * rem.length) | 0];
-        if (cand === vc.c1 || cand === vc.c2 || picked.includes(cand)) continue;
-        picked.push(cand);
+    for (let it = 0; it < iterations; it++) {
+      let uLo = baseLo, uHi = baseHi;
+      let ok = true;
+
+      // Sample 1 collision-free weighted hand for each active opponent
+      for (let j = 0; j < numOpps; j++) {
+        const { valid, cdf, tot } = validRanges[j];
+        let picked = null;
+        for (let tries = 0; tries < 14; tries++) {
+          const r = Math.random() * tot;
+          let lo = 0, hi = valid.length - 1;
+          while (lo < hi) {
+            const mid = (lo + hi) >> 1;
+            if (cdf[mid] < r) lo = mid + 1;
+            else hi = mid;
+          }
+          const cand = valid[lo];
+          const u1 = cand.c1 < 32 ? (uLo & (1 << cand.c1)) !== 0 : (uHi & (1 << (cand.c1 - 32))) !== 0;
+          const u2 = cand.c2 < 32 ? (uLo & (1 << cand.c2)) !== 0 : (uHi & (1 << (cand.c2 - 32))) !== 0;
+          if (!u1 && !u2) { picked = cand; break; }
+        }
+        if (!picked) { ok = false; break; }
+        oppCards[j][0] = picked.c1;
+        oppCards[j][1] = picked.c2;
+        if (picked.c1 < 32) uLo |= (1 << picked.c1); else uHi |= (1 << (picked.c1 - 32));
+        if (picked.c2 < 32) uLo |= (1 << picked.c2); else uHi |= (1 << (picked.c2 - 32));
       }
+      if (!ok) continue;
+
+      // Deal remaining community cards
       for (let k = 0; k < need; k++) {
-        hBuf[2 + board.length + k] = picked[k];
-        vBuf[2 + board.length + k] = picked[k];
+        let cand = rem[0];
+        for (let guard = 0; guard < 36; guard++) {
+          const c = rem[(Math.random() * rem.length) | 0];
+          const used = c < 32 ? (uLo & (1 << c)) !== 0 : (uHi & (1 << (c - 32))) !== 0;
+          if (!used) { cand = c; break; }
+        }
+        if (cand < 32) uLo |= (1 << cand); else uHi |= (1 << (cand - 32));
+        hBuf[2 + board.length + k] = cand;
+        vBuf[2 + board.length + k] = cand;
       }
+
       const hs = evaluateBest(hBuf).score;
-      const vs = evaluateBest(vBuf).score;
-      if (hs > vs) wins++;
-      else if (hs === vs) ties++;
+      let maxOpp = -1;
+      let tiedWithHero = 0;
+      for (let j = 0; j < numOpps; j++) {
+        vBuf[0] = oppCards[j][0];
+        vBuf[1] = oppCards[j][1];
+        const vs = evaluateBest(vBuf).score;
+        if (vs > maxOpp) maxOpp = vs;
+        if (vs === hs) tiedWithHero++;
+      }
+      if (hs > maxOpp) equitySum += 1;
+      else if (hs === maxOpp) equitySum += 1 / (1 + tiedWithHero);
+      validIters++;
     }
-    return (wins + 0.5 * ties) / iterations;
+    return validIters > 0 ? equitySum / validIters : (1 / (numOpps + 1));
+  }
+
+  function calcEquity(hero, board, villainCombos, iterations = 360) {
+    return calcMultiwayEquity(hero, board, [villainCombos], iterations);
   }
 
   // ============================================================================
-  // 4. GTO STRATEGY & EV SOLVER (PREFLOP + POSTFLOP)
+  // 4. GTO STRATEGY & EV SOLVER (HEADS-UP & MULTI-WAY PREFLOP + POSTFLOP)
   // ============================================================================
+  const r1 = x => Math.round(x * 10) / 10;
+
   function normalizeFreqs(rawMap) {
     const keys = Object.keys(rawMap);
     const sum = keys.reduce((a, k) => a + Math.max(0, rawMap[k]), 0);
@@ -1556,124 +1683,256 @@
     return out;
   }
 
-  function solveSpot(state, forActor = 'hero') {
-    const isHero = forActor === 'hero';
-    const cards = isHero ? state.hero : state.villain;
-    const pos = isHero ? state.heroPos : state.villainPos;
-    const oppPos = isHero ? state.villainPos : state.heroPos;
-    const stack = isHero ? state.heroStack : state.villainStack;
-    const oppStack = isHero ? state.villainStack : state.heroStack;
-    const effStack = Math.min(stack, oppStack + state.toCall);
-    const toCall = state.toCall;
-    const pot = state.pot;
+  function getOrder(st) {
+    const cfg = SEAT_CONFIG[st.seatCount] || SEAT_CONFIG[6];
+    return st.street === 0 ? cfg.preflopOrder : cfg.postflopOrder;
+  }
+
+  function countPlayersBehind(st, actorIdx) {
+    const order = getOrder(st);
+    const posInOrd = order.indexOf(actorIdx);
+    if (posInOrd === -1) return 0;
+    let cnt = 0;
+    for (let i = posInOrd + 1; i < order.length; i++) {
+      const p = st.players[order[i]];
+      if (!p.folded && !p.allIn && (!p.hasActed || p.streetCommit < st.currentBet - 0.05)) cnt++;
+    }
+    return cnt;
+  }
+
+  function getPreflopSqueeze(pos, openerPos, callersCount, key, closingAction) {
+    const { r1: hi, r2: lo, pair, suited, gap } = parseHandKey(key);
+    const s = preflopStrength(key);
+    const isPremium = (pair && hi >= 9) || (hi === 12 && lo === 11) || (hi === 12 && lo === 10 && suited); // JJ+, AK, AQs
+    const isSqueezeBluff = suited && ((hi === 12 && lo >= 2 && lo <= 4) || (hi === 11 && lo === 10) || (hi === 12 && lo === 9));
+    const isImpliedCall = (pair && hi >= 0 && hi <= 8) || (suited && gap === 1 && lo >= 2) || (suited && hi >= 10 && lo >= 8);
+
+    let raise = 0, call = 0;
+    if (isPremium) {
+      raise = 95; call = 5;
+    } else if (isSqueezeBluff) {
+      raise = closingAction ? 45 : 60;
+      call = closingAction ? 45 : 15;
+    } else if (isImpliedCall && (closingAction || pos === 'BTN' || pos === 'BB')) {
+      call = pos === 'BB' ? 90 : 75;
+      raise = (pair && hi >= 7) ? 15 : 5;
+    } else if (pos === 'BB' && s >= Math.max(22, 34 - callersCount * 5)) {
+      call = 85; raise = 5;
+    } else if (s >= 64) {
+      call = 65; raise = 25;
+    } else if (s >= 56 && closingAction) {
+      call = 55; raise = 5;
+    }
+    const tot = raise + call;
+    if (tot > 100) { raise = Math.round((raise / tot) * 100); call = 100 - raise; }
+    return { raise, call, fold: Math.max(0, 100 - raise - call) };
+  }
+
+  function solveSpot(st, actorIdx) {
+    const idx = typeof actorIdx === 'number' ? actorIdx : st.heroIdx;
+    const p = st.players[idx];
+    const isHero = p.isHero;
+    const cards = p.cards;
+    const pos = p.pos;
+    const stack = p.stack;
+    const activeOpps = st.players.filter(o => !o.folded && o.idx !== idx);
+    const numOpps = activeOpps.length;
+    const numWay = numOpps + 1;
+    const multiway = numWay >= 3;
+    const oppRanges = activeOpps.map(o => o.rangeCombos);
+    const maxOppStack = activeOpps.reduce((m, o) => Math.max(m, o.stack + o.streetCommit), 0);
+    const effStack = Math.min(stack, Math.max(0, maxOppStack - p.streetCommit));
+    const toCall = Math.min(stack, Math.max(0, r1(st.currentBet - p.streetCommit)));
+    const pot = st.pot;
     const potOdds = toCall > 0 ? toCall / (pot + toCall) : 0;
-    const mdf = toCall > 0 ? pot / (pot + toCall) : 1;
+    const rawMdf = toCall > 0 ? pot / (pot + toCall) : 1;
+    // Shared multi-way defense burden per defender
+    const mdf = toCall > 0 && multiway ? Math.pow(rawMdf, 1 / Math.max(1, numOpps)) : rawMdf;
     const key = handKey(cards[0], cards[1]);
-    const isPFA = isHero ? state.heroIsPFA : !state.heroIsPFA;
-    const isIP = isHero ? state.heroIP : !state.heroIP;
+    const playersBehind = countPlayersBehind(st, idx);
+    const isIP = playersBehind === 0;
+    const isPFA = st.pfaIdx === idx;
+    const oppPos = st.lastAggressorIdx >= 0 && st.lastAggressorIdx !== idx
+      ? st.players[st.lastAggressorIdx].pos
+      : (activeOpps[0] ? activeOpps[0].pos : 'BB');
+    const wayTag = numWay === 2 ? 'HU' : `${numWay}-Way`;
+    const eqIters = isHero ? (multiway ? 320 : 360) : 65;
 
     // --- PREFLOP SOLVER ---
-    if (state.street === 0) {
+    if (st.street === 0) {
       const actions = [];
       let freqs = {};
       let reason = '';
       let spotTitle = '';
       let eq = 0.5;
 
-      if (state.preflopRaises === 0) {
-        // RFI Spot
-        const openAmt = pos === 'SB' ? 3.0 : 2.5;
-        const rfi = getPreflopRFI(pos, key);
-        spotTitle = `${pos} RFI · 100bb`;
-        actions.push(
-          { id: 'fold', label: 'Fold', sub: '0 BB', amt: 0, cls: 'btn-fold', seg: 'seg-fold' },
-          { id: 'open', label: 'Open', sub: `${openAmt.toFixed(1)} BB`, amt: openAmt, cls: 'btn-open', seg: 'seg-open' }
-        );
-        freqs = normalizeFreqs({ fold: rfi.fold, open: rfi.open });
-        eq = Math.min(0.85, Math.max(0.28, preflopStrength(key) / 115));
-        reason = rfi.open >= 75
-          ? `${key} is a clear profitable RFI from ${pos} in 6-max 100bb with strong equity & playability.`
-          : rfi.open >= 20
-            ? `${key} is a borderline solver mix from ${pos} (~${rfi.open}% open / ${rfi.fold}% fold) near bottom of range.`
-            : `${key} lacks sufficient equity and postflop playability to open from ${pos} — pure GTO fold.`;
-      } else if (state.preflopRaises === 1) {
-        // Facing Open
-        const r3To = Math.min(stack + state.heroCommit, Math.max(state.villainCommit * 3.0, isIP ? 8.0 : 10.0));
-        const r3Add = Math.max(toCall, Math.round((r3To - state.heroCommit) * 10) / 10);
-        const vs = getPreflopVsOpen(pos, oppPos, key);
-        spotTitle = `${pos} vs ${oppPos} Open`;
-        actions.push(
-          { id: 'fold', label: 'Fold', sub: '0 BB', amt: 0, cls: 'btn-fold', seg: 'seg-fold' },
-          { id: 'call', label: 'Call', sub: `${Math.min(stack, toCall).toFixed(1)} BB`, amt: Math.min(stack, toCall), cls: 'btn-call', seg: 'seg-call' },
-          { id: 'raise', label: '3-Bet', sub: `to ${r3To.toFixed(1)} BB`, amt: r3Add, target: r3To, cls: 'btn-raise', seg: 'seg-raise' }
-        );
-        freqs = normalizeFreqs({ fold: vs.fold, call: vs.call, raise: vs.raise });
-        eq = calcEquity(cards, [], state.villainCombos, isHero ? 260 : 80);
-        if (vs.raise >= 55) {
-          reason = `${key} plays best as a 3-bet from ${pos} vs ${oppPos} (${vs.raise}% 3-bet) to build the pot with value/blockers and deny equity.`;
-        } else if (vs.call >= 55) {
-          reason = `${pos === 'BB' ? `Great pot odds (${(potOdds*100).toFixed(0)}% needed) in BB` : `Strong playability`} makes ${key} a high-frequency call (${vs.call}%) vs ${oppPos}'s opening range.`;
-        } else if (vs.fold >= 70) {
-          reason = `${key} is dominated by ${oppPos}'s opening range and under-realizes equity — fold ${vs.fold}% of the time.`;
+      if (st.preflopRaises === 0) {
+        if (toCall <= 0.01) {
+          // BB Option (rare limped pot)
+          const rTo = Math.min(stack + p.streetCommit, 4.0);
+          const rAdd = Math.max(0, r1(rTo - p.streetCommit));
+          const rfi = getPreflopRFI('BTN', key);
+          spotTitle = `${pos} Option · ${wayTag}`;
+          actions.push(
+            { id: 'check', label: 'Check', sub: '0 BB', amt: 0, cls: 'btn-check', seg: 'seg-check' },
+            { id: 'open', label: 'Iso Raise', sub: `to ${rTo.toFixed(1)} BB`, amt: rAdd, target: rTo, cls: 'btn-open', seg: 'seg-open' }
+          );
+          const isoFreq = Math.max(0, Math.min(100, rfi.open - 20));
+          freqs = normalizeFreqs({ check: 100 - isoFreq, open: isoFreq });
+          eq = calcMultiwayEquity(cards, [], oppRanges, eqIters);
+          reason = isoFreq >= 50
+            ? `${key} iso-raises cleanly from ${pos} for value and protection.`
+            : `${key} realizes equity for free with a check from ${pos}.`;
         } else {
-          reason = `${key} mixes between 3-bet (${vs.raise}%), call (${vs.call}%), and fold (${vs.fold}%) to keep your ${pos} range balanced.`;
+          // Unopened RFI Spot
+          const openAmt = (pos === 'SB' || (st.seatCount === 2 && pos === 'BTN')) ? 2.5 : 2.5;
+          const openTarget = pos === 'SB' && st.seatCount >= 3 ? 3.0 : openAmt;
+          const rfi = getPreflopRFI(pos, key);
+          spotTitle = `${pos} RFI · ${st.seatCount}P 100bb`;
+          actions.push(
+            { id: 'fold', label: 'Fold', sub: '0 BB', amt: 0, cls: 'btn-fold', seg: 'seg-fold' },
+            { id: 'open', label: 'Open', sub: `to ${openTarget.toFixed(1)} BB`, amt: r1(openTarget - p.streetCommit), target: openTarget, cls: 'btn-open', seg: 'seg-open' }
+          );
+          freqs = normalizeFreqs({ fold: rfi.fold, open: rfi.open });
+          eq = Math.min(0.85, Math.max(0.24, preflopStrength(key) / 115));
+          reason = rfi.open >= 75
+            ? `${key} is a clear profitable RFI from ${pos} (${st.seatCount}-Max 100bb) with strong equity & playability.`
+            : rfi.open >= 20
+              ? `${key} is a borderline solver mix from ${pos} (~${rfi.open}% open / ${rfi.fold}% fold) near bottom of range.`
+              : `${key} lacks sufficient equity to open from ${pos} with ${playersBehind} player${playersBehind === 1 ? '' : 's'} behind — pure GTO fold.`;
         }
-      } else if (state.preflopRaises === 2) {
+      } else if (st.preflopRaises === 1) {
+        // Facing 1 Open (either HU/2-way or Multi-way Squeeze/Overcall!)
+        const callersCount = st.players.filter(o =>
+          !o.folded && o.idx !== idx && o.idx !== st.lastAggressorIdx && o.hasActed && o.streetCommit >= st.currentBet - 0.05
+        ).length;
+        const isSqueeze = callersCount >= 1;
+        const baseR3 = isIP ? st.currentBet * 3.1 : st.currentBet * 3.8;
+        const r3To = Math.min(stack + p.streetCommit, Math.round((baseR3 + callersCount * 1.5) * 2) / 2);
+        const r3Add = Math.max(toCall, r1(r3To - p.streetCommit));
+        const vs = isSqueeze
+          ? getPreflopSqueeze(pos, oppPos, callersCount, key, isIP)
+          : getPreflopVsOpen(pos, oppPos, key);
+
+        // Tighten cold-calls slightly when multiple players remain behind
+        let foldF = vs.fold, callF = vs.call, raiseF = vs.raise;
+        if (!isSqueeze && playersBehind >= 2 && callF > 0 && callF < 95) {
+          const shift = Math.min(callF, playersBehind * 5);
+          callF -= shift;
+          foldF += shift;
+        }
+
+        spotTitle = isSqueeze
+          ? `${pos} Squeeze · vs ${oppPos} + ${callersCount}C`
+          : `${pos} vs ${oppPos} Open`;
+        actions.push(
+          { id: 'fold', label: 'Fold', sub: '0 BB', amt: 0, cls: 'btn-fold', seg: 'seg-fold' },
+          { id: 'call', label: toCall >= stack - 0.1 ? 'Call All-In' : 'Call', sub: `${toCall.toFixed(1)} BB`, amt: toCall, cls: 'btn-call', seg: 'seg-call' }
+        );
+        if (stack > toCall + 1.5) {
+          actions.push({
+            id: 'raise',
+            label: isSqueeze ? 'Squeeze' : '3-Bet',
+            sub: `to ${r3To.toFixed(1)} BB`,
+            amt: r3Add,
+            target: r3To,
+            cls: 'btn-raise',
+            seg: 'seg-raise'
+          });
+          freqs = normalizeFreqs({ fold: foldF, call: callF, raise: raiseF });
+        } else {
+          freqs = normalizeFreqs({ fold: foldF, call: callF + raiseF });
+        }
+
+        const relevantRanges = isSqueeze
+          ? activeOpps.filter(o => o.hasActed || o.idx === st.lastAggressorIdx).map(o => o.rangeCombos)
+          : [st.players[st.lastAggressorIdx]?.rangeCombos || activeOpps[0].rangeCombos];
+        eq = calcMultiwayEquity(cards, [], relevantRanges, eqIters);
+
+        if (isSqueeze) {
+          reason = freqs.raise >= 50
+            ? `Squeeze spot vs ${oppPos} open + ${callersCount} caller${callersCount > 1 ? 's' : ''}: ${key} squeezes large (${freqs.raise}%) to punish capped calling ranges.`
+            : freqs.call >= 50
+              ? `Multi-way pot odds (${(potOdds*100).toFixed(0)}% needed) & strong implied odds make ${key} a profitable overcall (${freqs.call}%) ${isIP ? 'closing action' : `with ${playersBehind} behind`}.`
+              : `${key} suffers from reverse implied odds multi-way vs ${oppPos} + ${callersCount} caller${callersCount > 1 ? 's' : ''} — clean fold (${freqs.fold}%).`;
+        } else if (freqs.raise >= 55) {
+          reason = `${key} plays best as a 3-bet from ${pos} vs ${oppPos} (${freqs.raise}% 3-bet) to build the pot and deny equity.`;
+        } else if (freqs.call >= 55) {
+          reason = `${pos === 'BB' ? `Great pot odds (${(potOdds*100).toFixed(0)}% needed) in BB` : `Strong playability`} makes ${key} a high-frequency call (${freqs.call}%) vs ${oppPos}.`;
+        } else if (freqs.fold >= 70) {
+          reason = `${key} is dominated by ${oppPos}'s opening range${playersBehind > 0 ? ` with ${playersBehind} behind` : ''} — fold ${freqs.fold}% of the time.`;
+        } else {
+          reason = `${key} mixes 3-bet (${freqs.raise || 0}%), call (${freqs.call}%), and fold (${freqs.fold}%) to keep ${pos} balanced.`;
+        }
+      } else if (st.preflopRaises === 2) {
         // Facing 3-Bet
-        const r4To = Math.min(stack + state.heroCommit, Math.max(state.villainCommit * 2.3, 23.0));
-        const r4Add = Math.max(toCall, Math.round((r4To - state.heroCommit) * 10) / 10);
+        const r4To = Math.min(stack + p.streetCommit, Math.max(Math.round(st.currentBet * 2.3 * 2) / 2, 23.0));
+        const r4Add = Math.max(toCall, r1(r4To - p.streetCommit));
         const vs3 = getPreflopVs3Bet(isIP, key);
         spotTitle = `${pos} vs ${oppPos} 3-Bet`;
         actions.push(
           { id: 'fold', label: 'Fold', sub: '0 BB', amt: 0, cls: 'btn-fold', seg: 'seg-fold' },
-          { id: 'call', label: 'Call', sub: `${Math.min(stack, toCall).toFixed(1)} BB`, amt: Math.min(stack, toCall), cls: 'btn-call', seg: 'seg-call' },
-          { id: 'raise', label: r4Add >= stack - 1 ? 'All-In' : '4-Bet', sub: `to ${r4To.toFixed(1)} BB`, amt: r4Add, target: r4To, cls: 'btn-jam', seg: 'seg-jam' }
+          { id: 'call', label: toCall >= stack - 0.1 ? 'Call All-In' : 'Call', sub: `${toCall.toFixed(1)} BB`, amt: toCall, cls: 'btn-call', seg: 'seg-call' }
         );
-        freqs = normalizeFreqs({ fold: vs3.fold, call: vs3.call, raise: vs3.raise });
-        eq = calcEquity(cards, [], state.villainCombos, isHero ? 260 : 80);
-        reason = vs3.raise >= 50
-          ? `${key} is a solver 4-bet (${vs3.raise}%) vs ${oppPos}'s 3-bet (${preflopStrength(key) > 85 ? 'for pure value' : 'as a polar blocker bluff'}).`
-          : vs3.call >= 50
-            ? `${key} defends cleanly as a call (${vs3.call}%) vs 3-bet ${isIP ? 'with positional advantage' : 'to protect your calling range'}.`
-            : `${key} falls below MDF threshold vs a tight 3-bet range — clean fold (${vs3.fold}%).`;
+        if (stack > toCall + 2) {
+          actions.push({
+            id: 'raise',
+            label: r4Add >= stack - 1 ? 'All-In' : '4-Bet',
+            sub: `to ${r4To.toFixed(1)} BB`,
+            amt: r4Add,
+            target: r4To,
+            cls: 'btn-jam',
+            seg: 'seg-jam'
+          });
+          freqs = normalizeFreqs({ fold: vs3.fold, call: vs3.call, raise: vs3.raise });
+        } else {
+          freqs = normalizeFreqs({ fold: vs3.fold, call: vs3.call + vs3.raise });
+        }
+        const aggRng = st.players[st.lastAggressorIdx]?.rangeCombos || activeOpps[0].rangeCombos;
+        eq = calcMultiwayEquity(cards, [], [aggRng], eqIters);
+        reason = (freqs.raise || 0) >= 50
+          ? `${key} is a solver 4-bet (${freqs.raise}%) vs ${oppPos}'s 3-bet (${preflopStrength(key) > 85 ? 'for pure value' : 'as a polar blocker bluff'}).`
+          : freqs.call >= 50
+            ? `${key} defends cleanly as a call (${freqs.call}%) vs 3-bet ${isIP ? 'with positional advantage' : 'to protect your range'}.`
+            : `${key} falls below MDF threshold vs a tight 3-bet range — clean fold (${freqs.fold}%).`;
       } else {
         // Facing 4-Bet or Jam
         const vs4 = getPreflopVs4Bet(key);
-        const callAmt = Math.min(stack, toCall);
         spotTitle = `${pos} vs 4-Bet / Jam`;
         actions.push(
           { id: 'fold', label: 'Fold', sub: '0 BB', amt: 0, cls: 'btn-fold', seg: 'seg-fold' },
-          { id: 'call', label: 'Call', sub: `${callAmt.toFixed(1)} BB`, amt: callAmt, cls: 'btn-call', seg: 'seg-call' }
+          { id: 'call', label: toCall >= stack - 0.1 ? 'Call All-In' : 'Call', sub: `${toCall.toFixed(1)} BB`, amt: toCall, cls: 'btn-call', seg: 'seg-call' }
         );
-        if (stack > callAmt + 2) {
-          actions.push({ id: 'jam', label: '5-Bet Jam', sub: `${stack.toFixed(1)} BB`, amt: stack, cls: 'btn-jam', seg: 'seg-jam' });
+        if (stack > toCall + 2) {
+          actions.push({ id: 'jam', label: '5-Bet Jam', sub: `${stack.toFixed(1)} BB`, amt: stack, target: r1(stack + p.streetCommit), cls: 'btn-jam', seg: 'seg-jam' });
           freqs = normalizeFreqs({ fold: vs4.fold, call: vs4.call, jam: vs4.jam });
         } else {
           freqs = normalizeFreqs({ fold: vs4.fold, call: vs4.call + vs4.jam });
         }
-        eq = calcEquity(cards, [], state.villainCombos, isHero ? 240 : 80);
-        reason = vs4.jam >= 50
+        const aggRng = st.players[st.lastAggressorIdx]?.rangeCombos || activeOpps[0].rangeCombos;
+        eq = calcMultiwayEquity(cards, [], [aggRng], eqIters);
+        reason = (freqs.jam || 0) >= 50
           ? `Top of range (${key}) — 5-bet jam for value & fold equity at 100bb.`
-          : vs4.call >= 40
+          : freqs.call >= 40
             ? `${key} retains enough equity vs a polarized 4-bet range to continue.`
             : `${key} is crushed by a 4-betting range — fold cleanly.`;
       }
 
-      return { actions, freqs, eq, potOdds, mdf, reason, spotTitle, texture: 'Preflop · 100bb', drawText: `Hand: ${key}` };
+      return { actions, freqs, eq, potOdds, mdf, reason, spotTitle, texture: `Preflop · ${st.seatCount}P`, drawText: `Hand: ${key}` };
     }
 
-    // --- POSTFLOP SOLVER (FLOP, TURN, RIVER) ---
+    // --- POSTFLOP SOLVER (FLOP, TURN, RIVER — HU & MULTI-WAY) ---
     const streetNames = ['Preflop', 'Flop', 'Turn', 'River'];
-    const stName = streetNames[state.street];
-    const tex = analyzeBoard(state.board);
-    const hand = analyzeHeroPostflop(cards, state.board);
-    const eq = calcEquity(cards, state.board, state.villainCombos, isHero ? 360 : 90);
-    const spr = effStack / Math.max(1, pot);
+    const stName = streetNames[st.street];
+    const tex = analyzeBoard(st.board);
+    const hand = analyzeHeroPostflop(cards, st.board);
+    const eq = calcMultiwayEquity(cards, st.board, oppRanges, eqIters);
 
     const actions = [];
     let raw = {};
     let reason = '';
-    const spotTitle = `${stName} · ${pos} ${isIP ? 'IP' : 'OOP'} ${isPFA ? '(PFA)' : '(Caller)'}`;
+    const posTag = isIP ? 'IP' : (playersBehind > 0 ? `${playersBehind} Behind` : 'OOP');
+    const spotTitle = `${stName} · ${wayTag} · ${pos} (${posTag})`;
 
     if (toCall <= 0.01) {
       // Option to Check or Bet (33%, 66%, 100%/Jam)
@@ -1698,126 +1957,136 @@
         });
       }
 
-      const rangeAdv = isPFA && (tex.highRank >= 10 || !tex.connected);
+      // Range advantage is diluted multi-way!
+      const rangeAdv = isPFA && !multiway && (tex.highRank >= 10 || !tex.connected);
       const dryHighBoard = tex.wet <= 1.2 && tex.highRank >= 10;
+      const mwCheckBoost = multiway ? Math.min(35, (numWay - 2) * 16) : 0;
 
-      if (state.street === 3) {
-        // River: Polarized value vs bluff vs showdown check
-        if (eq >= 0.78) {
-          raw = { check: 10, bet33: 15, bet66: 35, bet100: 40 };
-          reason = `Monster river value (${hand.tierLabel}, ${(eq*100).toFixed(0)}% eq) — size up (66%–Pot) to maximize value from bluff-catchers.`;
-        } else if (eq >= 0.62) {
-          raw = { check: 25, bet33: 45, bet66: 25, bet100: 5 };
-          reason = `Thin value spot (${hand.tierLabel}, ${(eq*100).toFixed(0)}% eq) — small 33% block-bet gets called by worse pairs while controlling pot.`;
-        } else if (eq >= 0.36) {
-          raw = { check: 88, bet33: 10, bet66: 2, bet100: 0 };
-          reason = `Medium showdown value (${hand.tierLabel}) — check back cleanly; betting folds out worse and only gets called by better.`;
-        } else if (hand.nutFlushBlocker || hand.tier < 1) {
-          // Good river bluff candidate
+      if (st.street === 3) {
+        const strongCut = multiway ? 0.68 : 0.78;
+        const thinCut = multiway ? 0.50 : 0.62;
+        const sdvCut = multiway ? 0.28 : 0.36;
+        if (eq >= strongCut) {
+          raw = { check: 10, bet33: 15, bet66: 40, bet100: 35 };
+          reason = `Strong ${wayTag} river value (${hand.tierLabel}, ${(eq*100).toFixed(0)}% eq) — size up to extract value from bluff-catchers.`;
+        } else if (eq >= thinCut) {
+          raw = { check: multiway ? 45 : 25, bet33: 40, bet66: 15, bet100: 0 };
+          reason = `Thin ${wayTag} value (${hand.tierLabel}, ${(eq*100).toFixed(0)}% eq) — mix small 33% block-bets with checks.`;
+        } else if (eq >= sdvCut) {
+          raw = { check: 90, bet33: 8, bet66: 2, bet100: 0 };
+          reason = `Showdown value (${hand.tierLabel}) in a ${wayTag} pot — check cleanly instead of turning your pair into a bluff.`;
+        } else if ((hand.nutFlushBlocker || hand.tier < 1) && !multiway) {
           const bluffFreq = hand.nutFlushBlocker ? 65 : 38;
           raw = { check: 100 - bluffFreq, bet33: 5, bet66: Math.round(bluffFreq * 0.45), bet100: Math.round(bluffFreq * 0.55) };
           reason = hand.nutFlushBlocker
             ? `Zero showdown value + Nut Flush Blocker — prime polarized river bluff candidate (${bluffFreq}% large bet).`
             : `No showdown value (${(eq*100).toFixed(0)}% eq) — mix polarized river bluffs (~${bluffFreq}%) to balance value bets.`;
+        } else if (multiway && hand.nutFlushBlocker) {
+          raw = { check: 62, bet33: 0, bet66: 22, bet100: 16 };
+          reason = `Multi-way river bluffing is selective, but holding the Nut Flush Blocker supports occasional polarized bluffs (~38%).`;
         } else {
-          raw = { check: 78, bet33: 10, bet66: 8, bet100: 4 };
-          reason = `Weak river holding — mostly give up (${78}% check) unless you hold key blockers to Villain's calling range.`;
+          raw = { check: multiway ? 92 : 78, bet33: 4, bet66: 4, bet100: 0 };
+          reason = multiway
+            ? `Low-equity air in a ${wayTag} pot — rarely bluff multi-way since fold equity drops across ${numOpps} opponents.`
+            : `Weak river holding — mostly give up unless you hold key blockers.`;
         }
       } else {
-        // Flop / Turn
+        // Flop / Turn (HU vs Multi-Way)
         if (hand.tier >= 4.0) {
-          // Sets, Two Pair, Overpairs, TPTK
-          if (dryHighBoard && rangeAdv) {
+          if (multiway) {
+            raw = { check: 22, bet33: 32, bet66: 36, bet100: 10 };
+            reason = `Strong value (${hand.tierLabel}, ${(eq*100).toFixed(0)}% eq) in a ${wayTag} pot — bet for value & protection against ${numOpps} ranges.`;
+          } else if (dryHighBoard && rangeAdv) {
             raw = { check: 15, bet33: 55, bet66: 25, bet100: 5 };
-            reason = `Strong value (${hand.tierLabel}) with range advantage on ${tex.tag} board — high-frequency 33% c-bet keeps Villain's range wide.`;
+            reason = `Strong value (${hand.tierLabel}) with range advantage on ${tex.tag} — high-frequency 33% c-bet keeps Villain wide.`;
           } else {
             raw = { check: 18, bet33: 20, bet66: 44, bet100: 18 };
-            reason = `${hand.tierLabel} on dynamic ${tex.tag} board — bet 66%+ for value and equity denial against draws.`;
+            reason = `${hand.tierLabel} on dynamic ${tex.tag} — bet 66%+ for value and equity denial.`;
           }
         } else if (hand.tier >= 2.3) {
-          // Medium / Top Pair weak kicker / Second pair
-          if (rangeAdv && dryHighBoard && state.street === 1) {
+          if (rangeAdv && dryHighBoard && st.street === 1) {
             raw = { check: 35, bet33: 55, bet66: 10, bet100: 0 };
-            reason = `On ${tex.tag}, PFA's range advantage supports small 33% range bets even with medium pairs (${hand.tierLabel}), mixing checks to protect range.`;
+            reason = `Heads-up PFA range advantage on ${tex.tag} supports small 33% range bets even with ${hand.tierLabel}.`;
           } else {
-            raw = { check: 72, bet33: 20, bet66: 8, bet100: 0 };
-            reason = `${hand.tierLabel} prefers pot control (${72}% check) on ${tex.tag} — betting inflates pot vs stronger hands.`;
+            raw = { check: Math.min(92, 72 + mwCheckBoost), bet33: multiway ? 12 : 20, bet66: 4, bet100: 0 };
+            reason = `${hand.tierLabel} prefers pot control (${raw.check}% check) ${multiway ? `in a ${wayTag} pot` : `on ${tex.tag}`}.`;
           }
-        } else if (hand.drawScore >= 1.6) {
-          // Strong draw / Combo draw -> semi-bluff!
-          raw = { check: 22, bet33: 23, bet66: 38, bet100: 17 };
-          reason = `High-equity semi-bluff (${hand.drawText}, ${(eq*100).toFixed(0)}% eq) — bet aggressively to combine fold equity with strong draw equity.`;
-        } else if (rangeAdv && state.street === 1 && (hand.drawScore >= 0.4 || dryHighBoard)) {
-          // Flop range c-bet with backdoors / overcards
+        } else if (hand.drawScore >= 1.8) {
+          const chk = multiway ? (hand.nutFlushDraw ? 32 : 52) : 22;
+          raw = { check: chk, bet33: 20, bet66: Math.round((100 - chk - 20) * 0.7), bet100: Math.round((100 - chk - 20) * 0.3) };
+          reason = multiway
+            ? `${hand.drawText} (${(eq*100).toFixed(0)}% eq) in a ${wayTag} pot — ${hand.nutFlushDraw ? 'bet strong nut draws aggressively' : 'mix checks & semi-bluffs since fold equity is lower multi-way'}.`
+            : `High-equity semi-bluff (${hand.drawText}, ${(eq*100).toFixed(0)}% eq) — bet aggressively to combine fold + draw equity.`;
+        } else if (rangeAdv && st.street === 1 && (hand.drawScore >= 0.4 || dryHighBoard)) {
           raw = { check: 32, bet33: 58, bet66: 10, bet100: 0 };
           reason = `PFA range advantage on ${tex.tag} favors a 33% range c-bet with ${hand.drawText} to fold out Villain's air.`;
-        } else if (hand.drawScore >= 0.7) {
-          // Gutshot / backdoor mix
+        } else if (hand.drawScore >= 0.7 && !multiway) {
           raw = { check: 55, bet33: 25, bet66: 18, bet100: 2 };
           reason = `${hand.drawText} mixes checks and medium bluffs to stay balanced on ${tex.tag}.`;
         } else {
-          // Pure air without range advantage
-          raw = { check: 80, bet33: 12, bet66: 6, bet100: 2 };
-          reason = `Low equity (${(eq*100).toFixed(0)}%) without strong draws or range advantage — mostly check/give up.`;
+          raw = { check: multiway ? 94 : 80, bet33: multiway ? 4 : 12, bet66: multiway ? 2 : 6, bet100: 0 };
+          reason = multiway
+            ? `${wayTag} pot (${numOpps} opponents) severely cuts fold equity — check/give up pure air (${(eq*100).toFixed(0)}% eq).`
+            : `Low equity (${(eq*100).toFixed(0)}%) without strong draws or range advantage — mostly check/give up.`;
         }
       }
-      // Remove any actions not in actions[]
+
       const filtered = {};
       for (const a of actions) filtered[a.id] = raw[a.id] ?? 0;
       const freqs = normalizeFreqs(filtered);
       return { actions, freqs, eq, potOdds, mdf, reason, spotTitle, texture: tex.tag, drawText: hand.drawText };
     } else {
       // Facing a Bet / Raise: Fold, Call, Raise / All-In
-      const callAmt = Math.min(stack, toCall);
-      const raiseAmt = Math.min(stack, Math.max(callAmt * 2.6, Math.round((toCall * 3 + pot * 0.25) * 2) / 2));
-      const canRaise = stack > callAmt + 1.5 && state.raisesThisStreet < 2;
+      const callAmt = toCall;
+      const raiseTo = Math.min(stack + p.streetCommit, Math.max(st.currentBet * 2.8, Math.round((st.currentBet * 3 + pot * 0.2) * 2) / 2));
+      const raiseAdd = Math.min(stack, Math.max(callAmt + 1, r1(raiseTo - p.streetCommit)));
+      const canRaise = stack > callAmt + 1.5 && st.raisesThisStreet < 2;
 
       actions.push(
         { id: 'fold', label: 'Fold', sub: '0 BB', amt: 0, cls: 'btn-fold', seg: 'seg-fold' },
         { id: 'call', label: callAmt >= stack - 0.1 ? 'Call All-In' : 'Call', sub: `${callAmt.toFixed(1)} BB`, amt: callAmt, cls: 'btn-call', seg: 'seg-call' }
       );
       if (canRaise) {
-        const isJam = raiseAmt >= stack - 0.5;
+        const isJam = raiseAdd >= stack - 0.5;
         actions.push({
           id: 'raise',
           label: isJam ? 'Jam' : 'Raise',
-          sub: `${(isJam ? stack : raiseAmt).toFixed(1)} BB`,
-          amt: isJam ? stack : raiseAmt,
+          sub: isJam ? `${stack.toFixed(1)} BB` : `to ${raiseTo.toFixed(1)} BB`,
+          amt: isJam ? stack : raiseAdd,
+          target: isJam ? r1(stack + p.streetCommit) : raiseTo,
           cls: isJam ? 'btn-jam' : 'btn-raise',
           seg: isJam ? 'seg-jam' : 'seg-raise'
         });
       }
 
-      const eqMargin = eq - potOdds;
-      const impliedBoost = state.street < 3 && hand.drawScore >= 1.5 ? 0.08 : 0;
-      const effMargin = eqMargin + impliedBoost;
+      // Multi-way penalty when players remain to act behind Hero
+      const behindPenalty = playersBehind * 0.035;
+      const impliedBoost = st.street < 3 && hand.drawScore >= 1.5 ? (multiway ? 0.10 : 0.08) : 0;
+      const effMargin = (eq - potOdds) + impliedBoost - behindPenalty;
+      const actCtx = playersBehind > 0 ? `${playersBehind} left behind` : 'closing action';
 
-      if (hand.tier >= 4.5 && eq >= 0.72) {
-        // Nutted hands -> Raise for value & mix slowplay IP
-        const rFreq = canRaise ? (isIP && state.street === 1 ? 58 : 78) : 0;
+      if (hand.tier >= 4.5 && eq >= (multiway ? 0.58 : 0.72)) {
+        const rFreq = canRaise ? (isIP && st.street === 1 && !multiway ? 58 : 80) : 0;
         raw = { fold: 0, call: 100 - rFreq, raise: rFreq };
-        reason = `Nutted hand (${hand.tierLabel}, ${(eq*100).toFixed(0)}% eq) vs ${(potOdds*100).toFixed(0)}% pot odds — ${canRaise ? `raise ${rFreq}% for value` : 'snap call'}.`;
-      } else if (hand.drawScore >= 2.0 && state.street < 3 && canRaise) {
-        // Combo / Nut FD check-raise semi-bluff
-        raw = { fold: 0, call: 52, raise: 48 };
-        reason = `Strong draw (${hand.drawText}, ${(eq*100).toFixed(0)}% eq) — mix calls and aggressive raises as a GTO semi-bluff.`;
-      } else if (effMargin >= 0.10) {
-        // Clear Call
-        const rFreq = canRaise && hand.tier >= 3.8 && eq >= 0.65 ? 25 : 0;
+        reason = `Nutted hand (${hand.tierLabel}, ${(eq*100).toFixed(0)}% eq) in ${wayTag} pot — ${canRaise ? `raise ${rFreq}% for value & protection` : 'snap call'}.`;
+      } else if (hand.drawScore >= 2.0 && st.street < 3 && canRaise && (!multiway || hand.nutFlushDraw)) {
+        raw = { fold: 0, call: multiway ? 64 : 52, raise: multiway ? 36 : 48 };
+        reason = `Strong draw (${hand.drawText}, ${(eq*100).toFixed(0)}% eq) — mix calls and semi-bluff raises (${actCtx}).`;
+      } else if (effMargin >= 0.09) {
+        const rFreq = canRaise && hand.tier >= 3.8 && eq >= (multiway ? 0.55 : 0.65) ? 22 : 0;
         raw = { fold: 0, call: 100 - rFreq, raise: rFreq };
-        reason = `Equity (${(eq*100).toFixed(0)}%) comfortably exceeds pot odds (${(potOdds*100).toFixed(0)}%) — profitable continue (${hand.tierLabel}).`;
+        reason = `Equity (${(eq*100).toFixed(0)}%) exceeds pot odds (${(potOdds*100).toFixed(0)}%, ${actCtx}) — profitable continue with ${hand.tierLabel}.`;
       } else if (effMargin >= -0.04) {
-        // Indifferent bluff-catcher zone!
-        const callFreq = Math.round(Math.max(20, Math.min(80, 50 + effMargin * 400)));
-        const bluffRaise = canRaise && hand.nutFlushBlocker && state.street === 3 ? 25 : 0;
+        const callFreq = Math.round(Math.max(15, Math.min(80, 48 + effMargin * 400)));
+        const bluffRaise = canRaise && hand.nutFlushBlocker && st.street === 3 && !multiway ? 25 : 0;
         raw = { fold: Math.max(0, 100 - callFreq - bluffRaise), call: callFreq, raise: bluffRaise };
-        reason = `Indifference zone: ${(eq*100).toFixed(0)}% equity vs ${(potOdds*100).toFixed(0)}% pot odds (MDF ${(mdf*100).toFixed(0)}%) — mix call (${callFreq}%) & fold.`;
-      } else if (canRaise && hand.nutFlushBlocker && state.street === 3) {
+        reason = `Indifference zone (${wayTag}, ${actCtx}): ${(eq*100).toFixed(0)}% eq vs ${(potOdds*100).toFixed(0)}% odds (shared MDF ${(mdf*100).toFixed(0)}%) — mix call (${callFreq}%) & fold.`;
+      } else if (canRaise && hand.nutFlushBlocker && st.street === 3 && !multiway) {
         raw = { fold: 65, call: 5, raise: 30 };
         reason = `Below pot odds to call, but the Nut Flush Blocker makes a solver bluff-raise candidate (~30%).`;
       } else {
-        raw = { fold: 94, call: 6, raise: 0 };
-        reason = `Equity (${(eq*100).toFixed(0)}%) is well below required pot odds (${(potOdds*100).toFixed(0)}%) — disciplined GTO fold.`;
+        raw = { fold: 95, call: 5, raise: 0 };
+        reason = `Equity (${(eq*100).toFixed(0)}%) falls short of ${(potOdds*100).toFixed(0)}% pot odds${playersBehind > 0 ? ` with ${playersBehind} player${playersBehind > 1 ? 's' : ''} behind` : ''} — disciplined GTO fold.`;
       }
 
       const filtered = {};
@@ -1862,21 +2131,16 @@
   }
 
   // ============================================================================
-  // 5. GAME ENGINE & HAND FLOW STATE MACHINE
+  // 5. MULTI-WAY GAME ENGINE, SIDE-POT SHOWDOWN & BETTING LOOP (2P / 3P / 6P)
   // ============================================================================
-  const MATCHUPS = [
-    { heroPos: 'BTN', villainPos: 'BB', heroIP: true, villainOpensFirst: false },
-    { heroPos: 'CO',  villainPos: 'BB', heroIP: true, villainOpensFirst: false },
-    { heroPos: 'UTG', villainPos: 'BTN', heroIP: false, villainOpensFirst: false },
-    { heroPos: 'SB',  villainPos: 'BB', heroIP: false, villainOpensFirst: false },
-    { heroPos: 'BB',  villainPos: 'BTN', heroIP: false, villainOpensFirst: true },
-    { heroPos: 'BB',  villainPos: 'CO',  heroIP: false, villainOpensFirst: true },
-    { heroPos: 'BTN', villainPos: 'CO',  heroIP: true, villainOpensFirst: true },
-    { heroPos: 'BB',  villainPos: 'UTG', heroIP: false, villainOpensFirst: true },
-    { heroPos: 'SB',  villainPos: 'BTN', heroIP: false, villainOpensFirst: true }
-  ];
+  const SEAT_CONFIG = {
+    2: { positions: ['BTN', 'BB'], preflopOrder: [0, 1], postflopOrder: [1, 0], sbIdx: 0, bbIdx: 1 },
+    3: { positions: ['BTN', 'SB', 'BB'], preflopOrder: [0, 1, 2], postflopOrder: [1, 2, 0], sbIdx: 1, bbIdx: 2 },
+    6: { positions: ['UTG', 'HJ', 'CO', 'BTN', 'SB', 'BB'], preflopOrder: [0, 1, 2, 3, 4, 5], postflopOrder: [4, 5, 0, 1, 2, 3], sbIdx: 4, bbIdx: 5 }
+  };
 
   const STORAGE_KEY = 'pokergto_session_v1';
+  const SEATS_KEY = 'pokergto_seats_v1';
   function loadSession() {
     try {
       const s = JSON.parse(localStorage.getItem(STORAGE_KEY));
@@ -1887,16 +2151,24 @@
   function saveSession(s) {
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(s)); } catch (_) {}
   }
+  function loadSeatCount() {
+    try {
+      const n = parseInt(localStorage.getItem(SEATS_KEY), 10);
+      if (n === 2 || n === 3 || n === 6) return n;
+    } catch (_) {}
+    return 6;
+  }
 
   let session = loadSession();
+  let seatCount = loadSeatCount();
+  let heroRotation = 0;
   let showHint = false;
   let mode = 'full';
   let state = null;
   let currentSol = null;
   let lastFeedback = null;
 
-  function dealWeightedVillainHand(deck, filterFn) {
-    // Pick a realistic villain hand from their range (weighted) so Villain doesn't open 72o from UTG
+  function dealWeightedHand(deck, filterFn) {
     const candidates = [];
     for (let i = 0; i < deck.length - 1; i++) {
       for (let j = i + 1; j < deck.length; j++) {
@@ -1904,9 +2176,7 @@
         if (w > 0) candidates.push({ i, j, w });
       }
     }
-    if (!candidates.length) {
-      return [deck.pop(), deck.pop()];
-    }
+    if (!candidates.length) return [deck.pop(), deck.pop()];
     const tot = candidates.reduce((a, c) => a + c.w, 0);
     let r = Math.random() * tot;
     let pick = candidates[0];
@@ -1915,360 +2185,459 @@
       if (r <= 0) { pick = c; break; }
     }
     const c1 = deck[pick.i], c2 = deck[pick.j];
-    // Remove higher index first
     deck.splice(pick.j, 1);
     deck.splice(pick.i, 1);
     return [c1, c2];
   }
 
-  function newHand() {
+  function postChips(st, p, amt) {
+    const actual = Math.min(p.stack, Math.max(0, r1(amt)));
+    p.stack = r1(p.stack - actual);
+    p.streetCommit = r1(p.streetCommit + actual);
+    p.totalCommit = r1(p.totalCommit + actual);
+    st.pot = r1(st.pot + actual);
+    if (p.stack <= 0.05) { p.stack = 0; p.allIn = true; }
+    return actual;
+  }
+
+  function syncLegacyAliases(st) {
+    const hero = st.players[st.heroIdx];
+    const firstOpp = st.players.find(p => !p.isHero && !p.folded) || st.players.find(p => !p.isHero);
+    st.hero = hero.cards;
+    st.heroPos = hero.pos;
+    st.heroStack = hero.stack;
+    st.heroIP = countPlayersBehind(st, st.heroIdx) === 0;
+    st.villainStack = firstOpp ? firstOpp.stack : 0;
+    st.villainPos = firstOpp ? firstOpp.pos : 'BB';
+  }
+
+  function computePots(players, board) {
+    const levels = [...new Set(players.map(p => p.totalCommit).filter(v => v > 0.01))].sort((a, b) => a - b);
+    const awards = new Array(players.length).fill(0);
+    const winnerSet = new Set();
+    let prev = 0;
+
+    // Pre-evaluate all non-folded hands
+    const evals = players.map(p => (!p.folded ? evaluateBest([...p.cards, ...board]) : null));
+
+    for (const lvl of levels) {
+      let slicePot = 0;
+      for (const p of players) {
+        const contrib = Math.max(0, Math.min(p.totalCommit, lvl) - prev);
+        slicePot += contrib;
+      }
+      slicePot = r1(slicePot);
+      prev = lvl;
+      if (slicePot <= 0) continue;
+
+      const eligible = players.filter(p => !p.folded && p.totalCommit >= lvl - 0.01);
+      if (eligible.length === 0) {
+        // Dead slice (rare edge): credit highest non-folded stack
+        const live = players.filter(p => !p.folded);
+        if (live.length) {
+          awards[live[0].idx] = r1(awards[live[0].idx] + slicePot);
+          winnerSet.add(live[0].idx);
+        }
+        continue;
+      }
+      if (eligible.length === 1) {
+        // Uncalled excess returns cleanly to sole bettor
+        awards[eligible[0].idx] = r1(awards[eligible[0].idx] + slicePot);
+        winnerSet.add(eligible[0].idx);
+        continue;
+      }
+      let bestScore = -1;
+      for (const p of eligible) {
+        if (evals[p.idx].score > bestScore) bestScore = evals[p.idx].score;
+      }
+      const winners = eligible.filter(p => evals[p.idx].score === bestScore);
+      const share = Math.floor((slicePot * 10) / winners.length) / 10;
+      let rem = r1(slicePot - share * winners.length);
+      for (let i = 0; i < winners.length; i++) {
+        const add = r1(share + (i === 0 ? rem : 0));
+        awards[winners[i].idx] = r1(awards[winners[i].idx] + add);
+        winnerSet.add(winners[i].idx);
+      }
+    }
+    return { awards, winners: [...winnerSet], evals };
+  }
+
+  function nextActorIndex(st, afterIdx) {
+    const order = getOrder(st);
+    const startPos = afterIdx === -1 ? 0 : (order.indexOf(afterIdx) + 1) % order.length;
+    for (let step = 0; step < order.length; step++) {
+      const idx = order[(startPos + step) % order.length];
+      const p = st.players[idx];
+      if (!p.folded && !p.allIn && (!p.hasActed || p.streetCommit < st.currentBet - 0.05)) {
+        return idx;
+      }
+    }
+    return -1;
+  }
+
+  function isBettingRoundOver(st) {
+    const live = st.players.filter(p => !p.folded);
+    if (live.length <= 1) return true;
+    const canAct = live.filter(p => !p.allIn);
+    if (canAct.length === 0) return true;
+    if (canAct.length === 1 && canAct[0].streetCommit >= st.currentBet - 0.05 && canAct[0].hasActed) return true;
+    return canAct.every(p => p.hasActed && p.streetCommit >= st.currentBet - 0.05);
+  }
+
+  function applyAction(st, actorIdx, actionId, sol) {
+    const p = st.players[actorIdx];
+    const act = sol.actions.find(a => a.id === actionId) || sol.actions[0];
+    const stTag = st.street === 0 ? '' : ['', 'Flop', 'Turn', 'River'][st.street] + ': ';
+    const dead = new Set([...st.players[st.heroIdx].cards, ...st.board]);
+
+    if (actionId === 'fold') {
+      p.folded = true;
+      p.hasActed = true;
+      p.actionText = 'Fold';
+      p.actionCls = 'fold';
+      st.history.push(`${stTag}${p.pos} Fold`);
+      return;
+    }
+
+    if (actionId === 'check') {
+      p.hasActed = true;
+      p.actionText = 'Check';
+      p.actionCls = 'call';
+      st.history.push(`${stTag}${p.pos} Check`);
+      return;
+    }
+
+    if (actionId === 'call') {
+      const need = Math.max(0, r1(st.currentBet - p.streetCommit));
+      const paid = postChips(st, p, need);
+      p.hasActed = true;
+      p.actionText = p.allIn ? `All-In ${p.streetCommit.toFixed(1)}` : `Call ${paid.toFixed(1)}`;
+      p.actionCls = 'call';
+      st.history.push(`${stTag}${p.pos} Call`);
+      // Narrow bot preflop calling range for multi-way equity accuracy
+      if (!p.isHero && st.street === 0) {
+        const oppPos = st.lastAggressorIdx >= 0 ? st.players[st.lastAggressorIdx].pos : 'BTN';
+        if (st.preflopRaises === 1) {
+          p.rangeCombos = buildRangeCombos(dead, k => getPreflopVsOpen(p.pos, oppPos, k).call);
+        } else if (st.preflopRaises >= 2) {
+          p.rangeCombos = buildRangeCombos(dead, k => getPreflopVs3Bet(true, k).call);
+        }
+      }
+      return;
+    }
+
+    // Open / Bet / Raise / Squeeze / Jam
+    const prevBet = st.currentBet;
+    const target = act.target !== undefined ? act.target : r1(p.streetCommit + act.amt);
+    const addAmt = Math.max(0, r1(target - p.streetCommit));
+    postChips(st, p, addAmt);
+    p.hasActed = true;
+
+    if (p.streetCommit > prevBet + 0.05) {
+      st.currentBet = p.streetCommit;
+      st.lastAggressorIdx = actorIdx;
+      st.raisesThisStreet++;
+      if (st.street === 0) {
+        st.preflopRaises++;
+        st.pfaIdx = actorIdx;
+      }
+      // Re-open action for every other active non-all-in player
+      for (const o of st.players) {
+        if (o.idx !== actorIdx && !o.folded && !o.allIn) o.hasActed = false;
+      }
+    }
+
+    p.actionText = p.allIn ? `Jam ${p.streetCommit.toFixed(1)}` : `${act.label} ${p.streetCommit.toFixed(1)}`;
+    p.actionCls = 'bet';
+    st.history.push(`${stTag}${p.pos} ${act.label} ${p.streetCommit.toFixed(1)}bb`);
+
+    // Narrow bot preflop raising range
+    if (!p.isHero && st.street === 0) {
+      if (st.preflopRaises === 1) {
+        p.rangeCombos = buildRangeCombos(dead, k => getPreflopRFI(p.pos, k).open);
+      } else if (st.preflopRaises === 2) {
+        const prevPos = st.pfaIdx >= 0 ? st.players[st.pfaIdx].pos : 'BTN';
+        p.rangeCombos = buildRangeCombos(dead, k => getPreflopVsOpen(p.pos, prevPos, k).raise);
+      } else {
+        p.rangeCombos = buildRangeCombos(dead, k => getPreflopVs3Bet(true, k).raise);
+      }
+    }
+  }
+
+  function resolveShowdown(st) {
+    st.showVillain = true;
+    const { awards, winners, evals } = computePots(st.players, st.board);
+    st.winners = winners;
+    const potTotal = st.pot;
+    for (let i = 0; i < st.players.length; i++) {
+      if (awards[i] > 0) st.players[i].stack = r1(st.players[i].stack + awards[i]);
+    }
+    st.pot = 0;
+
+    const hero = st.players[st.heroIdx];
+    const heroWon = awards[st.heroIdx];
+    const winNames = winners.map(i => `${st.players[i].isHero ? 'Hero' : st.players[i].pos} (${evals[i].name})`).join(' & ');
+
+    if (heroWon > 0 && winners.length === 1 && winners[0] === st.heroIdx) {
+      endHand('win', `Hero wins +${heroWon.toFixed(1)} BB · ${evals[st.heroIdx].name}`);
+    } else if (heroWon > 0) {
+      endHand('split', `Split / Side Pot (+${heroWon.toFixed(1)} BB) · ${winNames}`);
+    } else {
+      endHand('lose', `${winNames} wins ${potTotal.toFixed(1)} BB`);
+    }
+  }
+
+  function advanceStreet(st) {
+    if (st.street >= 3) {
+      resolveShowdown(st);
+      return;
+    }
+    st.street++;
+    st.currentBet = 0;
+    st.raisesThisStreet = 0;
+    for (const p of st.players) {
+      p.streetCommit = 0;
+      p.hasActed = false;
+      if (!p.folded) {
+        p.actionText = p.allIn ? 'All-In' : 'Waiting';
+        p.actionCls = p.allIn ? 'bet' : '';
+      }
+    }
+
+    if (st.street === 1) st.board.push(st.deck.pop(), st.deck.pop(), st.deck.pop());
+    else st.board.push(st.deck.pop());
+
+    // Prune dead board cards from every opponent's range
+    const dead = new Set([...st.players[st.heroIdx].cards, ...st.board]);
+    for (const p of st.players) {
+      if (!p.isHero && !p.folded && p.rangeCombos) {
+        p.rangeCombos = p.rangeCombos.filter(v => !dead.has(v.c1) && !dead.has(v.c2));
+      }
+    }
+
+    // If fewer than 2 non-all-in live players can act, run out remaining board to showdown
+    const canAct = st.players.filter(p => !p.folded && !p.allIn);
+    if (canAct.length <= 1) {
+      while (st.board.length < 5) st.board.push(st.deck.pop());
+      resolveShowdown(st);
+      return;
+    }
+
+    st.turnIdx = nextActorIndex(st, -1);
+  }
+
+  function runBotsUntilHeroOrDone(st) {
+    let guard = 0;
+    while (!st.over && guard < 80) {
+      guard++;
+      const live = st.players.filter(p => !p.folded);
+      if (live.length <= 1) {
+        const w = live[0];
+        const wonAmt = st.pot;
+        w.stack = r1(w.stack + wonAmt);
+        st.pot = 0;
+        st.winners = [w.idx];
+        endHand(w.isHero ? 'win' : 'lose', `${w.isHero ? 'Hero' : w.pos} wins +${wonAmt.toFixed(1)} BB (others fold)`);
+        return;
+      }
+
+      if (isBettingRoundOver(st)) {
+        if (mode === 'preflop' && st.street === 0 && st.heroDecisionsInHand > 0) {
+          endHand('split', `Preflop complete (${live.length}-way) · Grade: ${lastFeedback ? lastFeedback.grade.label : 'OK'}`);
+          return;
+        }
+        if (mode === 'flop' && st.street === 1 && st.heroDecisionsInHand > 0) {
+          endHand('split', `Flop C-Bet drill complete · Grade: ${lastFeedback ? lastFeedback.grade.label : 'OK'}`);
+          return;
+        }
+        advanceStreet(st);
+        continue;
+      }
+
+      if (st.turnIdx === -1 || st.players[st.turnIdx].folded || st.players[st.turnIdx].allIn) {
+        st.turnIdx = nextActorIndex(st, st.turnIdx);
+        if (st.turnIdx === -1) continue;
+      }
+
+      const actor = st.players[st.turnIdx];
+      if (actor.isHero) {
+        actor.actionText = 'Your Turn';
+        actor.actionCls = '';
+        syncLegacyAliases(st);
+        currentSol = solveSpot(st, actor.idx);
+        render();
+        return;
+      }
+
+      // Bot acts according to its GTO policy
+      const bSol = solveSpot(st, actor.idx);
+      const chosen = sampleAction(bSol.freqs);
+      applyAction(st, actor.idx, chosen, bSol);
+      st.turnIdx = nextActorIndex(st, actor.idx);
+    }
+    syncLegacyAliases(st);
+    render();
+  }
+
+  function buildFreshHandState(forcedHeroIdx) {
+    const cfg = SEAT_CONFIG[seatCount] || SEAT_CONFIG[6];
     const deck = shuffle(createDeck());
-    lastFeedback = null;
+    const n = cfg.positions.length;
+    const heroIdx = forcedHeroIdx !== undefined ? forcedHeroIdx : (heroRotation % n);
 
-    let matchup;
-    if (mode === 'flop') {
-      matchup = { heroPos: 'BTN', villainPos: 'BB', heroIP: true, villainOpensFirst: false };
-    } else if (mode === 'river') {
-      matchup = { heroPos: 'BB', villainPos: 'BTN', heroIP: false, villainOpensFirst: true };
-    } else {
-      matchup = MATCHUPS[(Math.random() * MATCHUPS.length) | 0];
-    }
+    const players = cfg.positions.map((pos, idx) => ({
+      idx,
+      pos,
+      isHero: idx === heroIdx,
+      cards: [deck.pop(), deck.pop()],
+      stack: 100.0,
+      streetCommit: 0,
+      totalCommit: 0,
+      folded: false,
+      allIn: false,
+      hasActed: false,
+      actionText: 'Waiting',
+      actionCls: '',
+      rangeCombos: []
+    }));
 
-    const hero = [deck.pop(), deck.pop()];
-    let villain;
-
-    if (matchup.villainOpensFirst) {
-      villain = dealWeightedVillainHand(deck, k => getPreflopRFI(matchup.villainPos, k).open);
-    } else if (mode === 'flop') {
-      villain = dealWeightedVillainHand(deck, k => getPreflopVsOpen('BB', 'BTN', k).call);
-    } else {
-      villain = [deck.pop(), deck.pop()];
-    }
-
-    const heroBlind = matchup.heroPos === 'BB' ? 1.0 : (matchup.heroPos === 'SB' ? 0.5 : 0);
-    const villBlind = matchup.villainPos === 'BB' ? 1.0 : (matchup.villainPos === 'SB' ? 0.5 : 0);
-
-    state = {
+    const st = {
       deck,
-      hero,
-      villain,
+      seatCount: n,
+      players,
+      heroIdx,
       board: [],
-      heroPos: matchup.heroPos,
-      villainPos: matchup.villainPos,
-      heroIP: matchup.heroIP,
-      heroIsPFA: !matchup.villainOpensFirst,
-      heroStack: 100 - heroBlind,
-      villainStack: 100 - villBlind,
-      heroCommit: heroBlind,
-      villainCommit: villBlind,
-      pot: 1.5, // SB + BB always in pot
-      toCall: 0,
+      pot: 0,
+      currentBet: 0,
       street: 0,
       preflopRaises: 0,
       raisesThisStreet: 0,
-      checkedThisStreet: false,
+      pfaIdx: -1,
+      lastAggressorIdx: -1,
+      turnIdx: cfg.preflopOrder[0],
+      heroDecisionsInHand: 0,
       over: false,
       showVillain: false,
-      resultText: '6-Max 100bb · Select your GTO action',
+      winners: [],
+      resultText: `${n}-Max 100bb · Select your GTO action`,
       resultCls: '',
-      villainActionText: 'Waiting',
-      villainActionCls: '',
-      heroActionText: 'Your Turn',
-      heroActionCls: '',
-      history: [],
-      villainCombos: []
+      history: []
     };
 
-    const dead = new Set([...hero]);
-    state.villainCombos = buildRangeCombos(dead, k => {
-      if (matchup.villainOpensFirst) return getPreflopRFI(matchup.villainPos, k).open;
-      return 100;
-    });
+    const heroDead = new Set(players[heroIdx].cards);
+    const fullRange = buildRangeCombos(heroDead, () => 100);
+    for (const p of players) {
+      if (!p.isHero) p.rangeCombos = fullRange.slice();
+    }
 
     if (mode === 'flop') {
-      // Jump straight to Flop SRP: Hero BTN opened 2.5bb, Villain BB called, BB checks Flop
-      state.street = 1;
-      state.heroIsPFA = true;
-      state.heroStack = 97.5;
-      state.villainStack = 97.5;
-      state.heroCommit = 0;
-      state.villainCommit = 0;
-      state.pot = 5.5;
-      state.toCall = 0;
-      state.checkedThisStreet = true;
-      state.board = [deck.pop(), deck.pop(), deck.pop()];
-      state.villainCombos = buildRangeCombos(new Set([...hero, ...state.board]), k => getPreflopVsOpen('BB', 'BTN', k).call);
-      state.villainActionText = 'Check';
-      state.villainActionCls = 'call';
-      state.history.push('BTN 2.5bb → BB Call', 'Flop: BB Check');
-    } else if (mode === 'river') {
-      // Jump straight to River Bluff-Catch Spot: BTN bets 66% pot on River, Hero in BB
-      state.street = 3;
-      state.heroIsPFA = false;
-      state.heroIP = false;
-      state.board = [deck.pop(), deck.pop(), deck.pop(), deck.pop(), deck.pop()];
-      state.pot = 16.0;
-      const bet = 11.0;
-      state.heroStack = 92.0;
-      state.villainStack = 81.0;
-      state.pot += bet;
-      state.toCall = bet;
-      state.villainActionText = `Bet ${bet.toFixed(1)}bb`;
-      state.villainActionCls = 'bet';
-      state.villainCombos = buildRangeCombos(new Set([...hero, ...state.board]), k => {
-        const w = getPreflopRFI('BTN', k).open;
-        return w > 0 ? w : 0;
-      });
-      state.history.push('BTN Bet Flop & Turn', `River: BTN Bet ${bet.toFixed(1)}bb`);
-    } else if (matchup.villainOpensFirst) {
-      // Villain opens 2.5bb (3bb from SB)
-      const openAmt = matchup.villainPos === 'SB' ? 3.0 : 2.5;
-      const add = openAmt - villBlind;
-      state.villainStack -= add;
-      state.villainCommit = openAmt;
-      state.pot = Math.round((state.pot + add) * 10) / 10;
-      state.toCall = Math.round((openAmt - heroBlind) * 10) / 10;
-      state.preflopRaises = 1;
-      state.villainActionText = `Open ${openAmt.toFixed(1)}bb`;
-      state.villainActionCls = 'bet';
-      state.history.push(`${matchup.villainPos} Open ${openAmt.toFixed(1)}bb`);
-    } else {
-      state.history.push(`Folded to ${matchup.heroPos}`);
-    }
+      // Realistic Flop C-Bet drill: Hero on BTN opens 2.5bb, 1 opponent (HU) or 2 opponents (3P/6P) call & check flop
+      const btnIdx = cfg.positions.indexOf('BTN');
+      // Swap hero to BTN
+      players.forEach(p => { p.isHero = (p.idx === btnIdx); });
+      st.heroIdx = btnIdx;
 
-    currentSol = solveSpot(state, 'hero');
-    render();
-  }
-
-  function advanceStreet() {
-    if (state.street >= 3) {
-      resolveShowdown();
-      return;
-    }
-    state.street++;
-    state.toCall = 0;
-    state.heroCommit = 0;
-    state.villainCommit = 0;
-    state.raisesThisStreet = 0;
-    state.checkedThisStreet = false;
-    state.heroActionText = 'Waiting';
-    state.heroActionCls = '';
-    state.villainActionText = 'Waiting';
-    state.villainActionCls = '';
-
-    if (state.street === 1) {
-      state.board.push(state.deck.pop(), state.deck.pop(), state.deck.pop());
-    } else {
-      state.board.push(state.deck.pop());
-    }
-
-    // Filter out dead board cards from villainCombos
-    const dead = new Set([...state.hero, ...state.board]);
-    state.villainCombos = state.villainCombos.filter(v => !dead.has(v.c1) && !dead.has(v.c2));
-
-    // If all-in already, run out to showdown
-    if (state.heroStack <= 0.05 || state.villainStack <= 0.05) {
-      while (state.board.length < 5) state.board.push(state.deck.pop());
-      resolveShowdown();
-      return;
-    }
-
-    // OOP acts first postflop
-    if (state.heroIP) {
-      villainPostflopAct();
-    } else {
-      state.heroActionText = 'Your Turn';
-      currentSol = solveSpot(state, 'hero');
-      render();
-    }
-  }
-
-  function villainPostflopAct() {
-    const vSol = solveSpot(state, 'villain');
-    const chosen = sampleAction(vSol.freqs);
-    const actObj = vSol.actions.find(a => a.id === chosen) || vSol.actions[0];
-    const stTag = ['', 'Flop', 'Turn', 'River'][state.street];
-
-    if (chosen === 'fold') {
-      state.villainActionText = 'Fold';
-      state.villainActionCls = 'fold';
-      state.history.push(`${stTag}: ${state.villainPos} Fold`);
-      endHand('win', `Villain folds · Hero wins +${state.pot.toFixed(1)} BB`);
-      return;
-    }
-    if (chosen === 'check') {
-      state.villainActionText = 'Check';
-      state.villainActionCls = 'call';
-      state.history.push(`${stTag}: ${state.villainPos} Check`);
-      if (state.checkedThisStreet) {
-        advanceStreet();
-      } else {
-        state.checkedThisStreet = true;
-        state.heroActionText = 'Your Turn';
-        currentSol = solveSpot(state, 'hero');
-        render();
-      }
-      return;
-    }
-    if (chosen === 'call') {
-      const amt = Math.min(state.villainStack, state.toCall);
-      state.villainStack = Math.round((state.villainStack - amt) * 10) / 10;
-      state.pot = Math.round((state.pot + amt) * 10) / 10;
-      state.toCall = 0;
-      state.villainActionText = `Call ${amt.toFixed(1)}bb`;
-      state.villainActionCls = 'call';
-      state.history.push(`${stTag}: ${state.villainPos} Call`);
-      advanceStreet();
-      return;
-    }
-
-    // Bet or Raise
-    const amt = Math.min(state.villainStack, actObj.amt);
-    state.villainStack = Math.round((state.villainStack - amt) * 10) / 10;
-    state.pot = Math.round((state.pot + amt) * 10) / 10;
-    const isRaise = state.toCall > 0;
-    state.toCall = Math.round((amt - state.toCall) * 10) / 10;
-    if (state.toCall < 0.1) state.toCall = Math.round(amt * 10) / 10;
-    state.raisesThisStreet++;
-    state.checkedThisStreet = false;
-    state.villainActionText = `${isRaise ? 'Raise' : 'Bet'} ${amt.toFixed(1)}bb`;
-    state.villainActionCls = 'bet';
-    state.history.push(`${stTag}: ${state.villainPos} ${isRaise ? 'Raise' : 'Bet'} ${amt.toFixed(1)}bb`);
-
-    state.heroActionText = 'Your Turn';
-    currentSol = solveSpot(state, 'hero');
-    render();
-  }
-
-  function villainPreflopRespond(heroRaisedTo) {
-    const dead = new Set([...state.hero]);
-    const vKey = handKey(state.villain[0], state.villain[1]);
-
-    if (state.preflopRaises === 1) {
-      // Hero opened; Villain responds with vsOpen
-      const vs = getPreflopVsOpen(state.villainPos, state.heroPos, vKey);
-      const chosen = sampleAction(vs);
-      if (chosen === 'fold') {
-        state.villainActionText = 'Fold';
-        state.villainActionCls = 'fold';
-        state.history.push(`${state.villainPos} Fold`);
-        endHand('win', `Villain folds · Hero wins +${state.pot.toFixed(1)} BB`);
-        return;
-      }
-      if (chosen === 'call') {
-        const add = Math.min(state.villainStack, Math.max(0, heroRaisedTo - state.villainCommit));
-        state.villainStack = Math.round((state.villainStack - add) * 10) / 10;
-        state.villainCommit += add;
-        state.pot = Math.round((state.pot + add) * 10) / 10;
-        state.toCall = 0;
-        state.villainActionText = `Call ${heroRaisedTo.toFixed(1)}bb`;
-        state.villainActionCls = 'call';
-        state.history.push(`${state.villainPos} Call`);
-        state.villainCombos = buildRangeCombos(dead, k => getPreflopVsOpen(state.villainPos, state.heroPos, k).call);
-        if (mode === 'preflop') {
-          endHand('split', `Preflop complete · Villain calls (${vKey})`);
-        } else {
-          advanceStreet();
+      const callers = n === 2 ? [cfg.bbIdx] : [cfg.sbIdx, cfg.bbIdx];
+      // Re-deal weighted calling hands for callers and fold others
+      for (const p of players) {
+        if (!p.isHero && !callers.includes(p.idx)) {
+          p.folded = true;
+          p.actionText = 'Fold';
+          p.actionCls = 'fold';
         }
-        return;
       }
-      // Villain 3-Bets!
-      const r3To = state.heroIP ? 10.0 : 8.5;
-      const add = Math.min(state.villainStack, r3To - state.villainCommit);
-      state.villainStack = Math.round((state.villainStack - add) * 10) / 10;
-      state.villainCommit += add;
-      state.pot = Math.round((state.pot + add) * 10) / 10;
-      state.toCall = Math.round((state.villainCommit - state.heroCommit) * 10) / 10;
-      state.preflopRaises = 2;
-      state.heroIsPFA = false;
-      state.villainActionText = `3-Bet ${state.villainCommit.toFixed(1)}bb`;
-      state.villainActionCls = 'bet';
-      state.history.push(`${state.villainPos} 3-Bet ${state.villainCommit.toFixed(1)}bb`);
-      state.villainCombos = buildRangeCombos(dead, k => getPreflopVsOpen(state.villainPos, state.heroPos, k).raise);
-      currentSol = solveSpot(state, 'hero');
-      render();
-      return;
+      st.board = [deck.pop(), deck.pop(), deck.pop()];
+      const deadBoard = new Set([...players[btnIdx].cards, ...st.board]);
+      postChips(st, players[btnIdx], 2.5);
+      players[btnIdx].streetCommit = 0;
+      for (const ci of callers) {
+        postChips(st, players[ci], 2.5);
+        players[ci].streetCommit = 0;
+        players[ci].hasActed = true;
+        players[ci].actionText = 'Check';
+        players[ci].actionCls = 'call';
+        players[ci].rangeCombos = buildRangeCombos(deadBoard, k => getPreflopVsOpen(players[ci].pos, 'BTN', k).call);
+      }
+      if (n === 2) {
+        // SB already part of BTN's 2.5bb; pot = 5.0bb
+      }
+      st.street = 1;
+      st.pfaIdx = btnIdx;
+      st.lastAggressorIdx = btnIdx;
+      st.currentBet = 0;
+      st.turnIdx = btnIdx;
+      st.history.push(`BTN 2.5bb → ${callers.map(i => players[i].pos).join(' & ')} Call`, `Flop: Check to BTN`);
+      syncLegacyAliases(st);
+      return st;
     }
 
-    if (state.preflopRaises === 2) {
-      // Hero 3-bet; Villain responds vs 3-bet
-      const vs3 = getPreflopVs3Bet(!state.heroIP, vKey);
-      const chosen = sampleAction(vs3);
-      if (chosen === 'fold') {
-        state.villainActionText = 'Fold';
-        state.villainActionCls = 'fold';
-        state.history.push(`${state.villainPos} Fold`);
-        endHand('win', `Villain folds to 3-Bet · Hero wins +${state.pot.toFixed(1)} BB`);
-        return;
-      }
-      if (chosen === 'call') {
-        const add = Math.min(state.villainStack, Math.max(0, state.heroCommit - state.villainCommit));
-        state.villainStack = Math.round((state.villainStack - add) * 10) / 10;
-        state.villainCommit += add;
-        state.pot = Math.round((state.pot + add) * 10) / 10;
-        state.toCall = 0;
-        state.villainActionText = `Call`;
-        state.villainActionCls = 'call';
-        state.history.push(`${state.villainPos} Call 3-Bet`);
-        state.villainCombos = buildRangeCombos(dead, k => getPreflopVs3Bet(!state.heroIP, k).call);
-        if (mode === 'preflop') {
-          endHand('split', `Preflop complete · Villain calls 3-Bet (${vKey})`);
-        } else {
-          advanceStreet();
+    if (mode === 'river') {
+      // Realistic River Catch drill (HU in 2P, 3-Way in 3P/6P!)
+      const bbIdx = cfg.bbIdx;
+      const btnIdx = cfg.positions.indexOf('BTN');
+      players.forEach(p => { p.isHero = (p.idx === bbIdx); });
+      st.heroIdx = bbIdx;
+
+      const activeSet = n === 2 ? [btnIdx, bbIdx] : [btnIdx, cfg.sbIdx, bbIdx];
+      for (const p of players) {
+        if (!activeSet.includes(p.idx)) {
+          p.folded = true;
+          p.actionText = 'Fold';
+          p.actionCls = 'fold';
         }
-        return;
       }
-      // Villain 4-Bets
-      const r4To = Math.min(100, 23.0);
-      const add = Math.min(state.villainStack, r4To - state.villainCommit);
-      state.villainStack = Math.round((state.villainStack - add) * 10) / 10;
-      state.villainCommit += add;
-      state.pot = Math.round((state.pot + add) * 10) / 10;
-      state.toCall = Math.round((state.villainCommit - state.heroCommit) * 10) / 10;
-      state.preflopRaises = 3;
-      state.heroIsPFA = false;
-      state.villainActionText = `4-Bet ${state.villainCommit.toFixed(1)}bb`;
-      state.villainActionCls = 'bet';
-      state.history.push(`${state.villainPos} 4-Bet ${state.villainCommit.toFixed(1)}bb`);
-      state.villainCombos = buildRangeCombos(dead, k => getPreflopVs3Bet(!state.heroIP, k).raise);
-      currentSol = solveSpot(state, 'hero');
-      render();
-      return;
+      st.board = [deck.pop(), deck.pop(), deck.pop(), deck.pop(), deck.pop()];
+      const deadBoard = new Set([...players[bbIdx].cards, ...st.board]);
+      // Prior street bets (8bb each)
+      for (const i of activeSet) {
+        postChips(st, players[i], 8.0);
+        players[i].streetCommit = 0;
+      }
+      // BTN bets 66% pot on River; if 3-way, SB checks & acts behind or calls
+      const bet = Math.round(st.pot * 0.66 * 2) / 2;
+      if (n >= 3) {
+        players[cfg.sbIdx].hasActed = true;
+        players[cfg.sbIdx].actionText = 'Check';
+        players[cfg.sbIdx].actionCls = 'call';
+        players[cfg.sbIdx].rangeCombos = buildRangeCombos(deadBoard, k => getPreflopVsOpen('SB', 'BTN', k).call + 20);
+      }
+      players[btnIdx].rangeCombos = buildRangeCombos(deadBoard, k => getPreflopRFI('BTN', k).open);
+      postChips(st, players[btnIdx], bet);
+      players[btnIdx].hasActed = true;
+      players[btnIdx].actionText = `Bet ${bet.toFixed(1)}`;
+      players[btnIdx].actionCls = 'bet';
+      st.street = 3;
+      st.pfaIdx = btnIdx;
+      st.lastAggressorIdx = btnIdx;
+      st.currentBet = bet;
+      st.turnIdx = bbIdx;
+      st.history.push(`${activeSet.length}-Way Pot to River`, `River: BTN Bet ${bet.toFixed(1)}bb`);
+      syncLegacyAliases(st);
+      return st;
     }
 
-    // Hero 4-Bet or 5-Bet Jam
-    const vs4 = getPreflopVs4Bet(vKey);
-    const chosen = sampleAction(vs4);
-    if (chosen === 'fold') {
-      state.villainActionText = 'Fold';
-      state.villainActionCls = 'fold';
-      endHand('win', `Villain folds · Hero wins +${state.pot.toFixed(1)} BB`);
-      return;
-    }
-    // Call or Jam All-In -> run out
-    const add = Math.min(state.villainStack, Math.max(0, state.heroCommit - state.villainCommit));
-    state.villainStack = Math.round((state.villainStack - add) * 10) / 10;
-    state.pot = Math.round((state.pot + add) * 10) / 10;
-    state.villainActionText = 'Call';
-    state.villainActionCls = 'call';
-    if (mode === 'preflop') {
-      endHand('split', `Preflop complete · Villain continues (${vKey})`);
-    } else {
-      advanceStreet();
-    }
+    // Standard Preflop (Full Hand or Preflop mode): post SB & BB
+    postChips(st, players[cfg.sbIdx], 0.5);
+    players[cfg.sbIdx].actionText = 'SB 0.5';
+    postChips(st, players[cfg.bbIdx], 1.0);
+    players[cfg.bbIdx].actionText = 'BB 1.0';
+    st.currentBet = 1.0;
+    st.turnIdx = cfg.preflopOrder[0];
+    syncLegacyAliases(st);
+    return st;
   }
 
-  function resolveShowdown() {
-    state.showVillain = true;
-    const hEv = evaluateBest([...state.hero, ...state.board]);
-    const vEv = evaluateBest([...state.villain, ...state.board]);
-    if (hEv.score > vEv.score) {
-      endHand('win', `Hero wins +${state.pot.toFixed(1)} BB · ${hEv.name} beats ${vEv.name}`);
-    } else if (vEv.score > hEv.score) {
-      endHand('lose', `Villain wins ${state.pot.toFixed(1)} BB · ${vEv.name} beats ${hEv.name}`);
-    } else {
-      endHand('split', `Split Pot (${(state.pot / 2).toFixed(1)} BB each) · ${hEv.name}`);
+  function newHand() {
+    lastFeedback = null;
+    heroRotation++;
+
+    // Retry if bots accidentally fold everyone to Hero in BB (walk) so Hero always gets a real decision
+    for (let attempt = 0; attempt < 10; attempt++) {
+      state = buildFreshHandState((heroRotation + attempt) % seatCount);
+      runBotsUntilHeroOrDone(state);
+      if (!state.over) return;
     }
+    render();
   }
 
   function endHand(cls, text) {
@@ -2278,6 +2647,7 @@
     state.resultText = text;
     session.hands++;
     saveSession(session);
+    syncLegacyAliases(state);
     render();
   }
 
@@ -2289,6 +2659,7 @@
     // 1. Grade Hero decision against GTO solver (snapshot so next street never overwrites feedback)
     const g = gradeDecision(currentSol, actionId, state.pot);
     lastFeedback = { sol: currentSol, grade: g, chosenId: actionId };
+    state.heroDecisionsInHand++;
     session.decisions++;
     if (g.grade === 'optimal') session.optimal++;
     else if (g.grade === 'mixed') session.mixed++;
@@ -2297,98 +2668,17 @@
     session.evLoss = Math.round((session.evLoss + g.evLoss) * 100) / 100;
     saveSession(session);
 
-    // 2. Apply Hero action to game state
-    const stTag = state.street === 0 ? '' : ['', 'Flop', 'Turn', 'River'][state.street] + ': ';
+    // 2. Apply Hero's action
+    applyAction(state, state.heroIdx, actionId, currentSol);
 
+    // If Hero folded, immediately conclude trainer hand so user can inspect grade & deal next
     if (actionId === 'fold') {
-      state.heroActionText = 'Fold';
-      state.heroActionCls = 'fold';
-      state.history.push(`${stTag}${state.heroPos} Fold`);
-      endHand('lose', `Hero folds · Villain takes ${state.pot.toFixed(1)} BB`);
+      endHand('lose', `Hero folds · Grade: ${g.label} (${g.chosenFreq}%)`);
       return;
     }
 
-    if (state.street === 0) {
-      if (actionId === 'call') {
-        const add = Math.min(state.heroStack, state.toCall);
-        state.heroStack = Math.round((state.heroStack - add) * 10) / 10;
-        state.heroCommit += add;
-        state.pot = Math.round((state.pot + add) * 10) / 10;
-        state.toCall = 0;
-        state.heroActionText = `Call ${add.toFixed(1)}bb`;
-        state.heroActionCls = 'call';
-        state.history.push(`${state.heroPos} Call`);
-        if (mode === 'preflop') {
-          endHand('split', `Preflop drill complete · Grade: ${g.label}`);
-        } else {
-          advanceStreet();
-        }
-        return;
-      }
-      // Open / 3-Bet / 4-Bet / Jam
-      const targetCommit = act.target !== undefined
-        ? act.target
-        : (actionId === 'open' ? act.amt : Math.min(100, state.heroCommit + act.amt));
-      const add = Math.min(state.heroStack, Math.max(0, Math.round((targetCommit - state.heroCommit) * 10) / 10));
-      state.heroStack = Math.round((state.heroStack - add) * 10) / 10;
-      state.heroCommit = Math.round((state.heroCommit + add) * 10) / 10;
-      state.pot = Math.round((state.pot + add) * 10) / 10;
-      state.preflopRaises++;
-      state.heroIsPFA = true;
-      state.heroActionText = `${act.label} ${state.heroCommit.toFixed(1)}bb`;
-      state.heroActionCls = 'bet';
-      state.history.push(`${state.heroPos} ${act.label} ${state.heroCommit.toFixed(1)}bb`);
-      villainPreflopRespond(state.heroCommit);
-      return;
-    }
-
-    // Postflop Hero action
-    if (actionId === 'check') {
-      state.heroActionText = 'Check';
-      state.heroActionCls = 'call';
-      state.history.push(`${stTag}${state.heroPos} Check`);
-      if (state.checkedThisStreet) {
-        if (mode === 'flop') {
-          endHand('split', `Flop C-Bet drill complete · Grade: ${g.label}`);
-        } else {
-          advanceStreet();
-        }
-      } else {
-        state.checkedThisStreet = true;
-        villainPostflopAct();
-      }
-      return;
-    }
-
-    if (actionId === 'call') {
-      const add = Math.min(state.heroStack, state.toCall);
-      state.heroStack = Math.round((state.heroStack - add) * 10) / 10;
-      state.pot = Math.round((state.pot + add) * 10) / 10;
-      state.toCall = 0;
-      state.heroActionText = `Call ${add.toFixed(1)}bb`;
-      state.heroActionCls = 'call';
-      state.history.push(`${stTag}${state.heroPos} Call`);
-      advanceStreet();
-      return;
-    }
-
-    // Postflop Bet or Raise
-    const add = Math.min(state.heroStack, act.amt);
-    state.heroStack = Math.round((state.heroStack - add) * 10) / 10;
-    state.pot = Math.round((state.pot + add) * 10) / 10;
-    const prevToCall = state.toCall;
-    state.toCall = Math.max(0.5, Math.round((add - prevToCall) * 10) / 10);
-    state.raisesThisStreet++;
-    state.checkedThisStreet = false;
-    state.heroActionText = `${act.label} ${add.toFixed(1)}bb`;
-    state.heroActionCls = 'bet';
-    state.history.push(`${stTag}${state.heroPos} ${act.label}`);
-    if (mode === 'flop' && state.street === 1) {
-      // Let villain respond once then finish or continue
-      villainPostflopAct();
-    } else {
-      villainPostflopAct();
-    }
+    state.turnIdx = nextActorIndex(state, state.heroIdx);
+    runBotsUntilHeroOrDone(state);
   }
 
   // ============================================================================
@@ -2404,10 +2694,31 @@
     return `<div class="card suit-${s} ${extraCls} deal-in"><span class="rank">${r}</span><span class="suit">${SUIT_SYM[s]}</span></div>`;
   }
 
+  function renderVillainSeatTile(p, extraCls = '') {
+    const isWinner = state.winners && state.winners.includes(p.idx);
+    const cls = `v-seat ${extraCls} ${p.folded ? 'folded' : ''} ${isWinner ? 'winner' : ''}`;
+    const showCards = !p.folded;
+    const cardsHtml = showCards
+      ? (state.showVillain ? p.cards.map(c => renderCardEl(c, 'card-xs')).join('') : renderCardEl(-1, 'card-xs') + renderCardEl(-1, 'card-xs'))
+      : '';
+    return `<div class="${cls}">
+      <div class="v-info">
+        <div class="v-top">
+          <span class="pos-chip vill">${p.pos}</span>
+          <span class="stack-val">${p.stack.toFixed(1)}</span>
+        </div>
+        <span class="action-tag ${p.actionCls}">${p.actionText}</span>
+      </div>
+      ${showCards ? `<div class="v-cards">${cardsHtml}</div>` : ''}
+    </div>`;
+  }
+
   function render() {
     if (!state) return;
+    const hero = state.players[state.heroIdx];
+    const activeLive = state.players.filter(p => !p.folded);
 
-    // Top bar stats
+    // Top bar stats & seats selector
     const acc = session.decisions > 0
       ? Math.round(((session.optimal + session.mixed * 0.65) / session.decisions) * 100)
       : null;
@@ -2415,34 +2726,69 @@
       ? `Acc: <b>${acc}%</b> · #${session.decisions}`
       : `Acc: <b>--</b> · #0`;
     $('hintBtn').classList.toggle('active', showHint);
+    if ($('seatsSelect')) $('seatsSelect').value = String(seatCount);
 
-    // Villain Seat
-    $('villainPos').textContent = state.villainPos;
-    $('villainStack').textContent = `${state.villainStack.toFixed(1)} BB`;
-    $('villainAction').textContent = state.villainActionText;
-    $('villainAction').className = `action-tag ${state.villainActionCls}`;
-    $('villainCards').innerHTML = state.showVillain
-      ? state.villain.map(c => renderCardEl(c, 'card-sm')).join('')
-      : renderCardEl(-1, 'card-sm') + renderCardEl(-1, 'card-sm');
+    // Villain Seat(s) Zone — clockwise around Hero at bottom
+    const vz = $('villainsZone');
+    const n = state.seatCount;
+    if (n === 2) {
+      const v = state.players[(state.heroIdx + 1) % 2];
+      const isWinner = state.winners && state.winners.includes(v.idx);
+      const cardsHtml = v.folded
+        ? ''
+        : (state.showVillain ? v.cards.map(c => renderCardEl(c, 'card-sm')).join('') : renderCardEl(-1, 'card-sm') + renderCardEl(-1, 'card-sm'));
+      vz.innerHTML = `<div class="seat-row">
+        <div class="player-badge ${isWinner ? 'active-turn' : ''}" style="${v.folded ? 'opacity:0.4' : ''}">
+          <div class="badge-top">
+            <span><span class="pos-chip vill">${v.pos}</span>Villain</span>
+            <span class="stack-val">${v.stack.toFixed(1)} BB</span>
+          </div>
+          <div class="badge-sub">
+            <span>GTO Bot · HU</span>
+            <span class="action-tag ${v.actionCls}">${v.actionText}</span>
+          </div>
+        </div>
+        <div class="cards-row">${cardsHtml}</div>
+      </div>`;
+    } else if (n === 3) {
+      const v1 = state.players[(state.heroIdx + 1) % 3];
+      const v2 = state.players[(state.heroIdx + 2) % 3];
+      vz.innerHTML = `<div class="villains-row">${renderVillainSeatTile(v1, 'cols-2')}${renderVillainSeatTile(v2, 'cols-2')}</div>`;
+    } else {
+      // 6-Max: clockwise order around Hero -> top row (H+2, H+3, H+4), flanks (H+1 left, H+5 right)
+      const leftFlank = state.players[(state.heroIdx + 1) % 6];
+      const topLeft = state.players[(state.heroIdx + 2) % 6];
+      const topMid = state.players[(state.heroIdx + 3) % 6];
+      const topRight = state.players[(state.heroIdx + 4) % 6];
+      const rightFlank = state.players[(state.heroIdx + 5) % 6];
+      vz.innerHTML =
+        `<div class="villains-row">${renderVillainSeatTile(topLeft)}${renderVillainSeatTile(topMid)}${renderVillainSeatTile(topRight)}</div>` +
+        `<div class="villains-row flank">${renderVillainSeatTile(leftFlank)}${renderVillainSeatTile(rightFlank)}</div>`;
+    }
 
     // Hero Seat
-    $('heroPos').textContent = state.heroPos;
-    $('heroStack').textContent = `${state.heroStack.toFixed(1)} BB`;
-    $('heroAction').textContent = state.over ? 'Hand Over' : state.heroActionText;
-    $('heroAction').className = `action-tag ${state.heroActionCls}`;
+    $('heroPos').textContent = hero.pos;
+    $('heroStack').textContent = `${hero.stack.toFixed(1)} BB`;
+    $('heroAction').textContent = state.over ? 'Hand Over' : hero.actionText;
+    $('heroAction').className = `action-tag ${hero.actionCls}`;
     $('heroBadge').classList.toggle('active-turn', !state.over);
-    $('heroCards').innerHTML = state.hero.map(c => renderCardEl(c, 'card-hero')).join('');
+    $('heroCards').innerHTML = hero.cards.map(c => renderCardEl(c, 'card-hero')).join('');
 
     const handEval = state.board.length >= 3
-      ? evaluateBest([...state.hero, ...state.board]).name
-      : `${handKey(state.hero[0], state.hero[1])} (${state.heroIP ? 'IP' : 'OOP'})`;
+      ? evaluateBest([...hero.cards, ...state.board]).name
+      : `${handKey(hero.cards[0], hero.cards[1])} (${state.heroIP ? 'IP' : 'OOP'})`;
     $('heroHandName').textContent = handEval;
 
     // Board & Pot
     const stNames = ['PREFLOP', 'FLOP', 'TURN', 'RIVER'];
     $('streetPill').textContent = stNames[state.street];
+    if ($('wayPill')) {
+      $('wayPill').textContent = activeLive.length <= 2 ? (n === 2 ? 'HU' : '2-WAY') : `${activeLive.length}-WAY`;
+    }
     $('potPill').textContent = `POT: ${state.pot.toFixed(1)} BB`;
-    const eff = Math.min(state.heroStack, state.villainStack);
+    const activeOpps = activeLive.filter(p => !p.isHero);
+    const maxOppEff = activeOpps.length ? Math.max(...activeOpps.map(o => o.stack)) : 0;
+    const eff = Math.min(hero.stack, maxOppEff);
     $('sprPill').textContent = `SPR ${(eff / Math.max(1, state.pot)).toFixed(1)}`;
 
     let boardHtml = '';
@@ -2642,10 +2988,20 @@
     if (btn.setAttribute) btn.setAttribute('aria-expanded', open ? 'true' : 'false');
   }
 
+  function setSeatCount(n) {
+    const val = (n === 2 || n === 3 || n === 6) ? n : 6;
+    seatCount = val;
+    try { localStorage.setItem(SEATS_KEY, String(val)); } catch (_) {}
+    if ($('seatsSelect')) $('seatsSelect').value = String(val);
+    newHand();
+    return val;
+  }
+
   // Event Wiring
   $('newHandBtn').onclick = () => newHand();
   $('hintBtn').onclick = () => { showHint = !showHint; render(); };
   $('modeSelect').onchange = e => { mode = e.target.value; newHand(); };
+  if ($('seatsSelect')) $('seatsSelect').onchange = e => setSeatCount(parseInt(e.target.value, 10));
   $('fontBtn').onclick = e => { if (e && e.stopPropagation) e.stopPropagation(); toggleFontPopover(); };
   $('fontDecBtn').onclick = () => setFontScale(fontScale - 0.05);
   $('fontIncBtn').onclick = () => setFontScale(fontScale + 0.05);
@@ -2722,12 +3078,16 @@
     analyzeBoard,
     analyzeHeroPostflop,
     calcEquity,
+    calcMultiwayEquity,
+    computePots,
     solveSpot,
     gradeDecision,
     newHand,
     handleHeroAction,
     setFontScale,
     getFontScale: () => fontScale,
+    setSeatCount,
+    getSeatCount: () => seatCount,
     getState: () => state,
     getSolution: () => currentSol
   };
