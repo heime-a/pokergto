@@ -12,7 +12,7 @@ assert(html.includes('rel="manifest" href="manifest.json"'), 'Missing manifest l
 assert(html.includes("serviceWorker.register('./sw.js')"), 'Missing SW registration');
 const manifest = JSON.parse(fs.readFileSync(__dirname + '/manifest.json', 'utf8'));
 assert.strictEqual(manifest.id, '/pokergto/');
-assert.strictEqual(manifest.display, 'standalone');
+assert.strictEqual(manifest.display, 'fullscreen');
 assert(fs.existsSync(__dirname + '/sw.js'), 'Missing sw.js');
 assert(fs.existsSync(__dirname + '/icon-192.png'), 'Missing icon-192.png');
 assert(fs.existsSync(__dirname + '/icon-512.png'), 'Missing icon-512.png');

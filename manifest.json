@@ -5,7 +5,7 @@
   "description": "Zero-scroll Foldable PWA for No-Limit Hold'em GTO Preflop & Postflop Training",
   "start_url": "./index.html",
   "scope": "./",
-  "display": "standalone",
+  "display": "fullscreen",
   "orientation": "any",
   "background_color": "#090d16",
   "theme_color": "#090d16",
